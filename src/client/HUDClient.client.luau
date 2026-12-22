@@ -99,6 +99,9 @@ local function formatTime(seconds: number): string
 end
 
 local function play2D(soundId: string, volume: number, speed: number)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = soundId
 	sound.Volume = volume
@@ -320,6 +323,38 @@ end
 
 local giftsBtn, giftsDot = makeSideButton("GIFTS", COLOR_GOLD)
 local questsBtn, questsDot = makeSideButton("QUESTS", COLOR_CYAN)
+
+-- Global SFX Mute Toggle Pill (Top-Left, crisp SFX only — no background music)
+local sfxToggleBtn = Instance.new("TextButton")
+sfxToggleBtn.Name = "SfxToggleBtn"
+sfxToggleBtn.AnchorPoint = Vector2.new(0, 0)
+sfxToggleBtn.Position = UDim2.new(0, 16, 0, 134)
+sfxToggleBtn.Size = UDim2.fromOffset(92, 30)
+sfxToggleBtn.BackgroundColor3 = BG_DARK
+sfxToggleBtn.BackgroundTransparency = 0.12
+sfxToggleBtn.BorderSizePixel = 0
+sfxToggleBtn.Font = Enum.Font.FredokaOne
+sfxToggleBtn.Text = "🔊 SFX ON"
+sfxToggleBtn.TextSize = 13
+sfxToggleBtn.TextColor3 = COLOR_GREEN
+sfxToggleBtn.Parent = hudGui
+addCorner(sfxToggleBtn, 10)
+local sfxToggleStroke = addStroke(sfxToggleBtn, COLOR_GREEN, 1.4, 0.3)
+
+sfxToggleBtn.MouseButton1Click:Connect(function()
+	local muted = player:GetAttribute("SfxMuted") == true
+	player:SetAttribute("SfxMuted", not muted)
+	if not muted then
+		sfxToggleBtn.Text = "🔇 MUTED"
+		sfxToggleBtn.TextColor3 = COLOR_RED
+		sfxToggleStroke.Color = COLOR_RED
+	else
+		sfxToggleBtn.Text = "🔊 SFX ON"
+		sfxToggleBtn.TextColor3 = COLOR_GREEN
+		sfxToggleStroke.Color = COLOR_GREEN
+		play2D(Config.Sounds.ShopBuy, 0.5, 1.4)
+	end
+end)
 
 -- Bottom-Left Stats Panel (Rebirths, Diamonds, Cash, Backpack)
 local leftPanel = Instance.new("Frame")
@@ -1578,21 +1613,92 @@ rebActionBtn.MouseButton1Click:Connect(function()
 end)
 
 local giftsBackdrop, giftsModal, giftsScale, _, giftsCloseBtn =
-	makeModalShell("GiftsModal", "PLAYTIME GIFTS", COLOR_GOLD, 470, 460)
-local giftsList = makeScrollPage(giftsModal, "GiftsList", 58, 16)
+	makeModalShell("GiftsModal", "🎁 PLAYTIME REWARDS (8 MILESTONES)", COLOR_GOLD, 660, 460)
 
-type GiftRowUI = { Def: Config.PlaytimeRewardDef, Button: TextButton, Stroke: UIStroke }
+local giftsGridFrame = Instance.new("Frame")
+giftsGridFrame.Position = UDim2.fromOffset(16, 56)
+giftsGridFrame.Size = UDim2.new(1, -32, 1, -118)
+giftsGridFrame.BackgroundTransparency = 1
+giftsGridFrame.ZIndex = 12
+giftsGridFrame.Parent = giftsModal
+
+local giftsGridLayout = Instance.new("UIGridLayout")
+giftsGridLayout.CellSize = UDim2.new(0.25, -8, 0.5, -8)
+giftsGridLayout.CellPadding = UDim2.fromOffset(10, 10)
+giftsGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+giftsGridLayout.Parent = giftsGridFrame
+
+local claimAllGiftsBtn = Instance.new("TextButton")
+claimAllGiftsBtn.AnchorPoint = Vector2.new(0.5, 1)
+claimAllGiftsBtn.Position = UDim2.new(0.5, 0, 1, -14)
+claimAllGiftsBtn.Size = UDim2.new(1, -32, 0, 40)
+claimAllGiftsBtn.BackgroundColor3 = COLOR_GREEN
+claimAllGiftsBtn.BorderSizePixel = 0
+claimAllGiftsBtn.Font = Enum.Font.FredokaOne
+claimAllGiftsBtn.Text = "CLAIM ALL READY REWARDS"
+claimAllGiftsBtn.TextSize = 17
+claimAllGiftsBtn.TextColor3 = Color3.new(1, 1, 1)
+claimAllGiftsBtn.ZIndex = 13
+claimAllGiftsBtn.Parent = giftsModal
+addCorner(claimAllGiftsBtn, 11)
+
+claimAllGiftsBtn.MouseButton1Click:Connect(function()
+	ClaimGift:FireServer("All")
+end)
+
+type GiftRowUI = { Def: Config.PlaytimeRewardDef, RewardLbl: TextLabel, Button: TextButton, Stroke: UIStroke }
 local giftRows: { GiftRowUI } = {}
 for _, def in Config.PlaytimeRewards do
-	local sub = def.BoostSeconds > 0
-		and string.format("%s + %ds 2x Cash Boost", formatCash(def.Cash), def.BoostSeconds)
-		or formatCash(def.Cash)
-	local stroke, btn = makeItemRowFrame(giftsList, def.Index, def.Label, "Play " .. def.Label, sub, COLOR_GOLD, def.BoostSeconds > 0)
+	local card = Instance.new("Frame")
+	card.LayoutOrder = def.Index
+	card.BackgroundColor3 = BG_CARD
+	card.BorderSizePixel = 0
+	card.ZIndex = 13
+	card.Parent = giftsGridFrame
+	addCorner(card, 12)
+	local stroke = addStroke(card, def.BonusPet and COLOR_PINK or STROKE_SUBTLE, 1.8, 0.25)
+
+	local timeTag = Instance.new("TextLabel")
+	timeTag.BackgroundTransparency = 1
+	timeTag.Position = UDim2.fromOffset(6, 6)
+	timeTag.Size = UDim2.new(1, -12, 0, 20)
+	timeTag.Font = Enum.Font.FredokaOne
+	timeTag.Text = "⏱ " .. def.Label
+	timeTag.TextSize = 15
+	timeTag.TextColor3 = COLOR_GOLD
+	timeTag.ZIndex = 14
+	timeTag.Parent = card
+
+	local rewardLbl = Instance.new("TextLabel")
+	rewardLbl.BackgroundTransparency = 1
+	rewardLbl.Position = UDim2.fromOffset(6, 28)
+	rewardLbl.Size = UDim2.new(1, -12, 1, -72)
+	rewardLbl.Font = Enum.Font.GothamBold
+	rewardLbl.TextWrapped = true
+	rewardLbl.TextSize = 11
+	rewardLbl.TextColor3 = COLOR_TEXT
+	rewardLbl.ZIndex = 14
+	rewardLbl.Parent = card
+
+	local btn = Instance.new("TextButton")
+	btn.AnchorPoint = Vector2.new(0.5, 1)
+	btn.Position = UDim2.new(0.5, 0, 1, -8)
+	btn.Size = UDim2.new(1, -14, 0, 30)
+	btn.BackgroundColor3 = Color3.fromRGB(45, 52, 70)
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.FredokaOne
+	btn.Text = def.Label
+	btn.TextSize = 13
+	btn.TextColor3 = COLOR_MUTED
+	btn.ZIndex = 14
+	btn.Parent = card
+	addCorner(btn, 8)
+
 	local idx = def.Index
 	btn.MouseButton1Click:Connect(function()
 		ClaimGift:FireServer(idx)
 	end)
-	table.insert(giftRows, { Def = def, Button = btn, Stroke = stroke })
+	table.insert(giftRows, { Def = def, RewardLbl = rewardLbl, Button = btn, Stroke = stroke })
 end
 
 local questsBackdrop, questsModal, questsScale, _, questsCloseBtn =
@@ -1978,30 +2084,68 @@ local function refreshQuestsUI()
 	questsDot.Visible = anyClaimable
 end
 
+local function getHighestUnlockedWorldClient(): number
+	local raw = player:GetAttribute("UnlockedWorlds")
+	local highest = 1
+	if typeof(raw) == "string" then
+		for token in string.gmatch(raw, "[^,]+") do
+			local n = tonumber(token)
+			if n and n > highest then
+				highest = math.floor(n)
+			end
+		end
+	end
+	return math.clamp(highest, 1, #Config.Worlds)
+end
+
 local function refreshGiftsUI()
 	local elapsed = serverElapsedOffset + (os.clock() - sessionStartClock)
-	local anyReady = false
+	local highestWorld = getHighestUnlockedWorldClient()
+	local readyCount = 0
+
 	for _, gRow in giftRows do
-		local claimed = claimedGiftsMap[gRow.Def.Index] == true
+		local def = gRow.Def
+		local scaledCash = Config.GetScaledPlaytimeCash(def.Cash, highestWorld)
+		local lines: { string } = { formatCash(scaledCash) }
+		if def.Diamonds > 0 then
+			table.insert(lines, "+" .. tostring(def.Diamonds) .. " 💎")
+		end
+		if def.BoostSeconds > 0 then
+			table.insert(lines, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Cash")
+		end
+		if def.DigBoostSeconds > 0 then
+			table.insert(lines, tostring(math.floor(def.DigBoostSeconds / 60)) .. "m 2x Dig")
+		end
+		if def.BonusPet then
+			table.insert(lines, "★ FREE TIER-3 PET!")
+		end
+		gRow.RewardLbl.Text = table.concat(lines, "\n")
+
+		local claimed = claimedGiftsMap[def.Index] == true
 		if claimed then
-			gRow.Button.Text = "CLAIMED"
+			gRow.Button.Text = "CLAIMED ✓"
 			gRow.Button.BackgroundColor3 = Color3.fromRGB(48, 55, 72)
 			gRow.Button.TextColor3 = COLOR_MUTED
 			gRow.Stroke.Color = STROKE_SUBTLE
-		elseif elapsed >= gRow.Def.Seconds then
-			anyReady = true
+		elseif elapsed >= def.Seconds then
+			readyCount += 1
 			gRow.Button.Text = "CLAIM!"
 			gRow.Button.BackgroundColor3 = COLOR_GREEN
 			gRow.Button.TextColor3 = Color3.new(1, 1, 1)
 			gRow.Stroke.Color = COLOR_GREEN
 		else
-			gRow.Button.Text = formatTime(math.ceil(gRow.Def.Seconds - elapsed))
+			gRow.Button.Text = formatTime(math.ceil(def.Seconds - elapsed))
 			gRow.Button.BackgroundColor3 = Color3.fromRGB(45, 52, 70)
 			gRow.Button.TextColor3 = COLOR_MUTED
-			gRow.Stroke.Color = STROKE_SUBTLE
+			gRow.Stroke.Color = def.BonusPet and COLOR_PINK or STROKE_SUBTLE
 		end
 	end
-	giftsDot.Visible = anyReady
+
+	giftsDot.Visible = readyCount > 0
+	claimAllGiftsBtn.Text = readyCount > 0
+		and string.format("CLAIM ALL READY (%d)", readyCount)
+		or "PLAY MORE TO UNLOCK GIFTS"
+	claimAllGiftsBtn.BackgroundColor3 = readyCount > 0 and COLOR_GREEN or Color3.fromRGB(52, 58, 76)
 end
 
 local function closeAllModals()

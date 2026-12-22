@@ -120,6 +120,9 @@ local function facePosition(center: Vector3): Vector3
 end
 
 local function play3D(soundId: string, position: Vector3, volume: number, speed: number)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
 	local holder = makeFxPart(position, 3)
 	local sound = Instance.new("Sound")
 	sound.SoundId = soundId
@@ -131,6 +134,9 @@ local function play3D(soundId: string, position: Vector3, volume: number, speed:
 end
 
 local function play2D(soundId: string, volume: number, speed: number)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = soundId
 	sound.Volume = volume
@@ -138,6 +144,42 @@ local function play2D(soundId: string, volume: number, speed: number)
 	sound.Parent = SoundService
 	sound:Play()
 	Debris:AddItem(sound, 3)
+end
+
+-- Anti-clipping Sound Pool (max 3 overlapping ASMR dig sounds for smooth rhythmic hold-digging!)
+local digPool: { Sound } = {}
+local digPoolIdx = 1
+for i = 1, 3 do
+	local s = Instance.new("Sound")
+	s.Name = "DigPool_" .. tostring(i)
+	s.Parent = SoundService
+	digPool[i] = s
+end
+
+local function playMaterialDigSFX(layerIndex: number, isBreak: boolean, comboBoost: number, isMine: boolean, pos: Vector3)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
+	local idx = math.clamp(math.floor(layerIndex), 1, #Config.Layers)
+	local profile = Config.MaterialDigSFX[idx] or Config.MaterialDigSFX[1]
+	local soundKey = isBreak and profile.BreakSound or profile.HitSound
+	local soundId = (Config.Sounds :: any)[soundKey] or Config.Sounds.Hit
+	local basePitch = isBreak and profile.BreakPitch or profile.HitPitch
+	local baseVol = isBreak and profile.BreakVol or profile.HitVol
+	-- Subtle ear-friendly ±6% pitch variation + gentle combo pitch lift
+	local pitch = basePitch * (0.94 + math.random() * 0.12) + comboBoost
+
+	if isMine then
+		local s = digPool[digPoolIdx]
+		digPoolIdx = (digPoolIdx % #digPool) + 1
+		s:Stop()
+		s.SoundId = soundId
+		s.Volume = baseVol
+		s.PlaybackSpeed = math.clamp(pitch, 0.55, 2.2)
+		s:Play()
+	else
+		play3D(soundId, pos, baseVol * 0.45, math.clamp(pitch, 0.55, 2.2))
+	end
 end
 
 local function burst(position: Vector3, color: Color3, count: number, speed: number, texture: string, lightEmission: number?)
@@ -409,16 +451,19 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 
 	if kind == "Hit" then
 		local isCrit = data.IsCrit == true
-		play3D(Config.Sounds.Hit, fxPos, isMine and (isCrit and 0.65 or 0.45) or 0.25, isCrit and 1.35 or randomPitch())
+		local block = data.Block
+		local hitLayer = (typeof(block) == "Instance" and block:IsA("BasePart") and typeof(block:GetAttribute("Layer")) == "number")
+			and (block:GetAttribute("Layer") :: number)
+			or 1
+		playMaterialDigSFX(hitLayer, false, isCrit and 0.18 or 0, isMine, fxPos)
 		if isCrit and isMine then
-			play2D(Config.Sounds.CashSound, 0.45, 1.9)
+			play2D(Config.Sounds.CrystalChime, 0.38, 1.75)
 			burst(fxPos, Color3.fromRGB(255, 215, 45), 14, 18, SPARKLE_TEXTURE, 1.0)
 			popup(fxPos + Vector3.new(0, 1.6, 0), "CRIT! 2x", Color3.fromRGB(255, 220, 55), 1.1)
 			addCameraShake(0.16)
 		else
 			burst(fxPos, color, 8, 14, SHARD_TEXTURE, 0.1)
 		end
-		local block = data.Block
 		if typeof(block) == "Instance" and block:IsA("BasePart") then
 			punchBlock(block, isCrit)
 		end
@@ -438,19 +483,18 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 			player:SetAttribute("DigCombo", comboCount)
 			player:SetAttribute("DigComboTime", now)
 
-			-- Rising pitch pop SFX as rapid-dig combo builds
-			local comboPitch = 0.8 + math.min(comboCount, 14) * 0.055
-			play3D(Config.Sounds.Break, fxPos, 0.9, comboPitch)
-			play3D(Config.Sounds.Hit, fxPos, 0.6, randomPitch() * 0.82)
-			addCameraShake(isCrit and 0.36 or (isRare and 0.32 or 0.14))
+			-- Smooth ear-friendly material break SFX with gentle escalating combo pitch
+			local comboLift = math.min(comboCount, 12) * 0.032
+			playMaterialDigSFX(layerIndex, true, comboLift, true, fxPos)
+			addCameraShake(isCrit and 0.34 or (isRare and 0.28 or 0.13))
 
 			if isCrit or isRare then
 				task.delay(0.04, function()
-					play2D(Config.Sounds.CashSound, 0.7, isCrit and 2.1 or (layerIndex >= 5 and 2.0 or 1.75))
+					play2D(Config.Sounds.CrystalChime, 0.42, isCrit and 1.95 or (layerIndex >= 5 and 1.85 or 1.6))
 				end)
 			end
 		else
-			play3D(Config.Sounds.Break, fxPos, 0.38, 0.78 + math.random() * 0.1)
+			playMaterialDigSFX(layerIndex, true, 0, false, fxPos)
 		end
 
 		burst(data.Position, color, isRare and 36 or 22, isRare and 30 or 24, SHARD_TEXTURE, isRare and 0.6 or 0.15)

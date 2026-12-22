@@ -76,6 +76,9 @@ local function formatDuration(seconds: number): string
 end
 
 local function play2D(soundId: string, volume: number, speed: number)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = soundId
 	sound.Volume = volume
@@ -345,30 +348,74 @@ hatchPetStatsLbl.TextColor3 = COLOR_GREEN
 hatchPetStatsLbl.ZIndex = 31
 hatchPetStatsLbl.Parent = hatchCard
 
+-- Full-screen flash overlay for Mythic/Legendary Hatch celebrations
+local flashOverlay = Instance.new("Frame")
+flashOverlay.Name = "HatchFlashOverlay"
+flashOverlay.Size = UDim2.fromScale(1, 1)
+flashOverlay.BackgroundColor3 = Color3.fromRGB(255, 75, 195)
+flashOverlay.BackgroundTransparency = 1
+flashOverlay.BorderSizePixel = 0
+flashOverlay.ZIndex = 28
+flashOverlay.Parent = petGui
+
 local hatchToken = 0
 local function showHatchCelebration(pet: Config.PetDef)
 	hatchToken += 1
 	local myToken = hatchToken
 	local rCol = Config.RarityColors[pet.Rarity] or COLOR_TEXT
+	local isMythic = pet.Rarity == "Mythic"
+	local isLegendary = pet.Rarity == "Legendary"
+
 	hatchCardStroke.Color = rCol
 	hatchHeaderLbl.TextColor3 = rCol
+	hatchHeaderLbl.Text = if isMythic then "✨🔥 MYTHIC HATCH!! 🔥✨" elseif isLegendary then "★ LEGENDARY HATCH! ★" else "EGG HATCHED!"
 	hatchPetNameLbl.Text = pet.Name
 	hatchPetStatsLbl.Text = string.format("%s  •  +$%d/sec", pet.Rarity:upper(), pet.CashPerSec)
 	hatchCard.Visible = true
-	hatchCardScale.Scale = 0.55
-	TweenService:Create(hatchCardScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	hatchCardScale.Scale = isMythic and 0.35 or 0.55
+	TweenService:Create(hatchCardScale, TweenInfo.new(isMythic and 0.38 or 0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = isMythic and 1.12 or 1 }):Play()
 
-	play2D(Config.Sounds.CashSound, 0.9, 1.35)
-	task.delay(0.08, function()
-		play2D(Config.Sounds.CashSound, 0.95, 1.85)
-	end)
+	if isMythic then
+		-- Dramatic deep bass impact + shimmering 4-note celestial fanfare + screen flash!
+		flashOverlay.BackgroundColor3 = Color3.fromRGB(255, 75, 195)
+		flashOverlay.BackgroundTransparency = 0.42
+		TweenService:Create(flashOverlay, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+
+		play2D(Config.Sounds.MythicImpact, 0.75, 0.72)
+		play2D(Config.Sounds.CrystalChime, 0.65, 1.0)
+		task.delay(0.09, function() play2D(Config.Sounds.CrystalChime, 0.65, 1.25) end)
+		task.delay(0.18, function() play2D(Config.Sounds.CrystalChime, 0.70, 1.5) end)
+		task.delay(0.28, function() play2D(Config.Sounds.CrystalChime, 0.75, 2.0) end)
+	elseif isLegendary then
+		-- Bright shimmering golden chime arpeggio + subtle gold glow flash!
+		flashOverlay.BackgroundColor3 = COLOR_GOLD
+		flashOverlay.BackgroundTransparency = 0.68
+		TweenService:Create(flashOverlay, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+
+		play2D(Config.Sounds.CrystalChime, 0.62, 1.2)
+		task.delay(0.08, function() play2D(Config.Sounds.CrystalChime, 0.65, 1.5) end)
+		task.delay(0.16, function() play2D(Config.Sounds.CrystalChime, 0.70, 1.85) end)
+	else
+		play2D(Config.Sounds.CashSound, 0.75, 1.35)
+		task.delay(0.08, function()
+			play2D(Config.Sounds.CashSound, 0.75, 1.8)
+		end)
+	end
+
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
-		sparkleBurst(root.Position + Vector3.new(0, 2, 0), rCol, 38)
+		sparkleBurst(root.Position + Vector3.new(0, 2, 0), rCol, isMythic and 85 or (isLegendary and 58 or 32))
+		if isMythic then
+			task.delay(0.18, function()
+				if root.Parent then
+					sparkleBurst(root.Position + Vector3.new(0, 3.2, 0), COLOR_GOLD, 55)
+				end
+			end)
+		end
 	end
 
-	task.delay(3.0, function()
+	task.delay(isMythic and 4.2 or 3.0, function()
 		if hatchToken ~= myToken then
 			return
 		end

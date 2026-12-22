@@ -120,7 +120,16 @@ export type JetpackSkinDef = {
 	FrameColor: Color3,
 }
 
-export type PlaytimeRewardDef = { Index: number, Seconds: number, Label: string, Cash: number, BoostSeconds: number }
+export type PlaytimeRewardDef = {
+	Index: number,
+	Seconds: number,
+	Label: string,
+	Cash: number,
+	Diamonds: number,
+	BoostSeconds: number,
+	DigBoostSeconds: number,
+	BonusPet: boolean,
+}
 export type ChallengeTemplate = { Type: string, LabelFormat: string, BaseTarget: number, BaseReward: number }
 
 export type PetDef = {
@@ -504,16 +513,23 @@ Config.JetpackSkins = {
 } :: { JetpackSkinDef }
 
 ----------------------------------------------------------------------
--- Playtime Rewards & Challenges
+-- 8 Upgraded Playtime Rewards (Island-Scaled Cash, Diamonds, Boosts & Bonus Pet!)
 ----------------------------------------------------------------------
 Config.PlaytimeRewards = {
-	{ Index = 1, Seconds = 120, Label = "2m", Cash = 150, BoostSeconds = 0 },
-	{ Index = 2, Seconds = 300, Label = "5m", Cash = 450, BoostSeconds = 0 },
-	{ Index = 3, Seconds = 600, Label = "10m", Cash = 1200, BoostSeconds = 60 },
-	{ Index = 4, Seconds = 900, Label = "15m", Cash = 3200, BoostSeconds = 0 },
-	{ Index = 5, Seconds = 1500, Label = "25m", Cash = 8500, BoostSeconds = 120 },
-	{ Index = 6, Seconds = 2400, Label = "40m", Cash = 24000, BoostSeconds = 180 },
+	{ Index = 1, Seconds = 120, Label = "2m", Cash = 150, Diamonds = 0, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 2, Seconds = 300, Label = "5m", Cash = 350, Diamonds = 5, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 3, Seconds = 600, Label = "10m", Cash = 650, Diamonds = 0, BoostSeconds = 120, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 4, Seconds = 900, Label = "15m", Cash = 1200, Diamonds = 10, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 5, Seconds = 1500, Label = "25m", Cash = 2200, Diamonds = 0, BoostSeconds = 0, DigBoostSeconds = 180, BonusPet = false },
+	{ Index = 6, Seconds = 2100, Label = "35m", Cash = 3800, Diamonds = 18, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 7, Seconds = 2700, Label = "45m", Cash = 6500, Diamonds = 25, BoostSeconds = 240, DigBoostSeconds = 0, BonusPet = false },
+	{ Index = 8, Seconds = 3600, Label = "60m", Cash = 12000, Diamonds = 40, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = true },
 } :: { PlaytimeRewardDef }
+
+function Config.GetScaledPlaytimeCash(baseCash: number, highestWorldId: number): number
+	local w = Config.Worlds[math.clamp(math.floor(highestWorldId), 1, #Config.Worlds)]
+	return roundNice(baseCash * w.ValueMult)
+end
 
 Config.ChallengePool = {
 	{ Type = "DigBlocks", LabelFormat = "Dig %d Blocks", BaseTarget = 40, BaseReward = 200 },
@@ -703,6 +719,32 @@ Config.Sounds = {
 	Alarm = "rbxasset://sounds/volume_slider.ogg",
 	Jetpack = "rbxasset://sounds/action_falling.ogg",
 	FloodSplash = "rbxasset://sounds/impact_water.mp3",
+	-- Ear-friendly ASMR material dig sounds
+	DirtHit = "rbxasset://sounds/action_footsteps_plastic.mp3",
+	StoneTap = "rbxasset://sounds/action_jump_land.mp3",
+	MetalClink = "rbxasset://sounds/button.wav",
+	CrystalChime = "rbxasset://sounds/electronicpingshort.wav",
+	DeepCrack = "rbxasset://sounds/impact_generic.mp3",
+	MythicImpact = "rbxasset://sounds/impact_explosion_03.mp3",
+}
+
+-- Ear-friendly ASMR Material SFX Profiles mapped by Layer Index (1..10)
+Config.MaterialDigSFX = {
+	-- Layer 1: Soil/Dirt (soft earthy thud/crunch)
+	[1] = { HitSound = "DirtHit", BreakSound = "StoneTap", HitPitch = 0.85, BreakPitch = 0.92, HitVol = 0.28, BreakVol = 0.42 },
+	-- Layer 2-3: Copper/Silver (clean rocky tap)
+	[2] = { HitSound = "StoneTap", BreakSound = "Break", HitPitch = 1.05, BreakPitch = 1.0, HitVol = 0.30, BreakVol = 0.45 },
+	[3] = { HitSound = "StoneTap", BreakSound = "Break", HitPitch = 1.18, BreakPitch = 1.12, HitVol = 0.30, BreakVol = 0.46 },
+	-- Layer 4: Gold (warm resonant metallic clink)
+	[4] = { HitSound = "MetalClink", BreakSound = "CrystalChime", HitPitch = 1.05, BreakPitch = 1.25, HitVol = 0.32, BreakVol = 0.48 },
+	-- Layer 5-7: Diamond/Emerald/Ruby (crisp crystalline glass chime)
+	[5] = { HitSound = "CrystalChime", BreakSound = "CrystalChime", HitPitch = 1.45, BreakPitch = 1.65, HitVol = 0.30, BreakVol = 0.48 },
+	[6] = { HitSound = "CrystalChime", BreakSound = "CrystalChime", HitPitch = 1.55, BreakPitch = 1.78, HitVol = 0.30, BreakVol = 0.48 },
+	[7] = { HitSound = "CrystalChime", BreakSound = "CrystalChime", HitPitch = 1.35, BreakPitch = 1.55, HitVol = 0.32, BreakVol = 0.50 },
+	-- Layer 8-10: Obsidian/Mythril/Omega Core (deep smooth resonant crack)
+	[8] = { HitSound = "DeepCrack", BreakSound = "DeepCrack", HitPitch = 0.72, BreakPitch = 0.65, HitVol = 0.32, BreakVol = 0.52 },
+	[9] = { HitSound = "DeepCrack", BreakSound = "CrystalChime", HitPitch = 0.82, BreakPitch = 1.45, HitVol = 0.32, BreakVol = 0.52 },
+	[10] = { HitSound = "DeepCrack", BreakSound = "CrystalChime", HitPitch = 0.68, BreakPitch = 1.85, HitVol = 0.35, BreakVol = 0.55 },
 }
 
 Config.Remotes = {

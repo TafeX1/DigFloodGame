@@ -71,6 +71,29 @@ local function getCash(player: Player): IntValue?
 	return nil
 end
 
+local function getDiamonds(player: Player): IntValue?
+	local ls = player:FindFirstChild("leaderstats")
+	local d = ls and ls:FindFirstChild("Diamonds")
+	if d and d:IsA("IntValue") then
+		return d
+	end
+	return nil
+end
+
+local function getHighestUnlockedWorld(player: Player): number
+	local raw = player:GetAttribute("UnlockedWorlds")
+	local highest = 1
+	if typeof(raw) == "string" then
+		for token in string.gmatch(raw, "[^,]+") do
+			local n = tonumber(token)
+			if n and n > highest then
+				highest = math.floor(n)
+			end
+		end
+	end
+	return math.clamp(highest, 1, #Config.Worlds)
+end
+
 local function addTempBoost(player: Player, seconds: number)
 	if seconds <= 0 then
 		return
@@ -79,6 +102,16 @@ local function addTempBoost(player: Player, seconds: number)
 	local cur = player:GetAttribute("TempBoostEnd")
 	local base = typeof(cur) == "number" and math.max(now, cur) or now
 	player:SetAttribute("TempBoostEnd", base + seconds)
+end
+
+local function addTempDigBoost(player: Player, seconds: number)
+	if seconds <= 0 then
+		return
+	end
+	local now = os.time()
+	local cur = player:GetAttribute("TempDigBoostEnd")
+	local base = typeof(cur) == "number" and math.max(now, cur) or now
+	player:SetAttribute("TempDigBoostEnd", base + seconds)
 end
 
 local function makeQuest(templateIdx: number, tier: number): ActiveQuest
@@ -210,35 +243,94 @@ GameHooksEvent.Event:Connect(function(player: Player, eventType: string, amount:
 end)
 
 ----------------------------------------------------------------------
--- Claim Playtime Reward
+-- Claim Playtime Reward (Single or "All" — Island-Scaled Cash, Diamonds, Boosts & Bonus Pet!)
 ----------------------------------------------------------------------
-ClaimGift.OnServerEvent:Connect(function(player: Player, index: any)
-	local state = playerStates[player]
-	if not state or typeof(index) ~= "number" then
-		return
-	end
-	local idx = math.floor(index)
+local function grantSingleGift(player: Player, state: PlayerProgress, idx: number): (boolean, string)
 	local def = Config.PlaytimeRewards[idx]
 	if not def or state.ClaimedGifts[idx] then
-		return
+		return false, ""
 	end
 	if os.clock() - state.JoinTime < def.Seconds then
-		return
+		return false, ""
 	end
 
 	state.ClaimedGifts[idx] = true
+	local highestWorld = getHighestUnlockedWorld(player)
+	local scaledCash = Config.GetScaledPlaytimeCash(def.Cash, highestWorld)
+
 	local cash = getCash(player)
-	if cash then
-		cash.Value += def.Cash
+	if cash and scaledCash > 0 then
+		cash.Value += scaledCash
+	end
+	if def.Diamonds > 0 then
+		local diamonds = getDiamonds(player)
+		if diamonds then
+			diamonds.Value += def.Diamonds
+		end
 	end
 	if def.BoostSeconds > 0 then
 		addTempBoost(player, def.BoostSeconds)
 	end
+	if def.DigBoostSeconds > 0 then
+		addTempDigBoost(player, def.DigBoostSeconds)
+	end
 
-	local msg = def.BoostSeconds > 0
-		and string.format("Claimed $%d + %ds 2x Cash Boost!", def.Cash, def.BoostSeconds)
-		or string.format("Claimed $%d Playtime Gift!", def.Cash)
-	syncClient(player, msg)
+	local petMsg = ""
+	if def.BonusPet then
+		local petId = string.format("Pet_W%d_3", highestWorld)
+		local petDef = Config.GetPet(petId)
+		local petHooks = ServerStorage:FindFirstChild("PetHooks")
+		if petDef and petHooks and petHooks:IsA("BindableEvent") then
+			petHooks:Fire(player, "AddPet", {
+				uid = HttpService:GenerateGUID(false),
+				petId = petId,
+			})
+			petMsg = " + FREE " .. petDef.Name .. "!"
+		end
+	end
+
+	local parts: { string } = { "+$" .. tostring(scaledCash) }
+	if def.Diamonds > 0 then
+		table.insert(parts, "+" .. tostring(def.Diamonds) .. " 💎")
+	end
+	if def.BoostSeconds > 0 then
+		table.insert(parts, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Cash")
+	end
+	if def.DigBoostSeconds > 0 then
+		table.insert(parts, tostring(math.floor(def.DigBoostSeconds / 60)) .. "m 2x Dig")
+	end
+	return true, "Claimed " .. table.concat(parts, " • ") .. petMsg
+end
+
+ClaimGift.OnServerEvent:Connect(function(player: Player, index: any)
+	local state = playerStates[player]
+	if not state then
+		return
+	end
+
+	if index == "All" then
+		local count = 0
+		local lastMsg = ""
+		for i = 1, #Config.PlaytimeRewards do
+			local ok, msg = grantSingleGift(player, state, i)
+			if ok then
+				count += 1
+				lastMsg = msg
+			end
+		end
+		if count > 0 then
+			syncClient(player, count == 1 and lastMsg or string.format("Claimed %d Playtime Rewards!", count))
+		end
+		return
+	end
+
+	if typeof(index) ~= "number" then
+		return
+	end
+	local ok, msg = grantSingleGift(player, state, math.floor(index))
+	if ok then
+		syncClient(player, msg)
+	end
 end)
 
 ----------------------------------------------------------------------
