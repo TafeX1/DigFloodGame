@@ -771,11 +771,12 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 
 	if result.Broken then
 		local worldDef = Config.GetWorld(result.WorldId)
-		-- Flood Fever Risk/Reward: 2x Ore Value when digging during Warning or Flood Rising!
+		-- Flood Fever Risk/Reward (2x) + Golden/Rare Ore Vein (3x)!
 		local floodPhase = ReplicatedStorage:GetAttribute("FloodPhase")
 		local isFloodFever = (floodPhase == "Warning" or floodPhase == "Flood")
 		local riskMult = isFloodFever and 2.0 or 1.0
-		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult))
+		local veinMult = result.IsVein and 3.0 or 1.0
+		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult * veinMult))
 
 		local backpackStat = getStat(player, "Backpack")
 		if backpackStat then
@@ -847,6 +848,35 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				RewardText = rewardText,
 				DiggerId = player.UserId,
 			})
+		elseif result.IsChest then
+			-- Buried Treasure Chest: grants Diamonds (+4..+12) OR 45s 2x Dig / 2x Luck burst!
+			local rewardText: string
+			local r = math.random()
+			if r < 0.55 then
+				local diaAmt = math.random(4, 12)
+				local diaStat = getStat(player, "Diamonds")
+				if diaStat then
+					diaStat.Value += diaAmt
+				end
+				rewardText = "+" .. tostring(diaAmt) .. " 💎 DIAMONDS!"
+			elseif r < 0.78 then
+				local nowT = os.time()
+				local cur = player:GetAttribute("TempDigBoostEnd")
+				player:SetAttribute("TempDigBoostEnd", (typeof(cur) == "number" and math.max(nowT, cur) or nowT) + 45)
+				rewardText = "45s 2x DIG SPEED!"
+			else
+				local nowT = os.time()
+				local cur = player:GetAttribute("TempLuckBoostEnd")
+				player:SetAttribute("TempLuckBoostEnd", (typeof(cur) == "number" and math.max(nowT, cur) or nowT) + 45)
+				rewardText = "45s 2x LUCK BURST!"
+			end
+			DigFeedback:FireAllClients("ChestBreak", {
+				Position = result.Position,
+				Color = Color3.fromRGB(255, 210, 55),
+				Value = blockVal,
+				RewardText = rewardText,
+				DiggerId = player.UserId,
+			})
 		else
 			DigFeedback:FireAllClients("Break", {
 				Position = result.Position,
@@ -857,6 +887,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				LayerName = result.LayerName,
 				IsCrit = isCrit,
 				IsFloodFever = isFloodFever,
+				IsVein = result.IsVein,
 				DiggerId = player.UserId,
 			})
 		end

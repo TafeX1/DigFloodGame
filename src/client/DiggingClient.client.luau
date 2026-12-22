@@ -216,14 +216,14 @@ local function burst(position: Vector3, color: Color3, count: number, speed: num
 	emitter:Emit(count)
 end
 
-local function spawnDebris(position: Vector3, color: Color3, count: number)
+local function spawnDebris(position: Vector3, color: Color3, count: number, material: Enum.Material?)
 	for _ = 1, count do
-		local size = 0.6 + math.random() * 0.8
+		local size = 0.55 + math.random() * 0.75
 		local chunk = Instance.new("Part")
 		chunk.Name = "Debris"
 		chunk.Size = Vector3.new(size, size, size)
 		chunk.Color = color
-		chunk.Material = Enum.Material.SmoothPlastic
+		chunk.Material = material or Enum.Material.SmoothPlastic
 		chunk.CanCollide = false
 		chunk.CanQuery = false
 		chunk.CanTouch = false
@@ -481,8 +481,11 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 		end
 	elseif kind == "Break" then
 		local layerIndex = typeof(data.LayerIndex) == "number" and data.LayerIndex or 1
-		local isRare = layerIndex >= 4 -- Gold+ layers
+		local isRare = layerIndex >= 4 or data.IsVein == true
 		local isCrit = data.IsCrit == true
+		local isVein = data.IsVein == true
+		local layerDef = Config.Layers[math.clamp(math.floor(layerIndex), 1, #Config.Layers)]
+		local debrisMat = isVein and Enum.Material.Neon or (layerDef and layerDef.Material or Enum.Material.SmoothPlastic)
 
 		if isMine then
 			local now = os.clock()
@@ -498,11 +501,11 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 			-- Smooth ear-friendly material break SFX with gentle escalating combo pitch
 			local comboLift = math.min(comboCount, 12) * 0.032
 			playMaterialDigSFX(layerIndex, true, comboLift, true, fxPos)
-			addCameraShake(isCrit and 0.34 or (isRare and 0.28 or 0.13))
+			addCameraShake(isVein and 0.36 or (isCrit and 0.34 or (isRare and 0.28 or 0.13)))
 
-			if isCrit or isRare then
+			if isCrit or isRare or isVein then
 				task.delay(0.04, function()
-					play2D(Config.Sounds.CrystalChime, 0.42, isCrit and 1.95 or (layerIndex >= 5 and 1.85 or 1.6))
+					play2D(Config.Sounds.CrystalChime, 0.42, isVein and 2.05 or (isCrit and 1.95 or (layerIndex >= 5 and 1.85 or 1.6)))
 				end)
 			end
 		else
@@ -510,21 +513,22 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 		end
 
 		burst(data.Position, color, isRare and 36 or 22, isRare and 30 or 24, SHARD_TEXTURE, isRare and 0.6 or 0.15)
-		if isCrit or isRare then
-			burst(data.Position, isCrit and Color3.fromRGB(255, 220, 55) or Color3.new(1, 1, 1):Lerp(color, 0.45), 32, 28, SPARKLE_TEXTURE, 1.0)
+		if isCrit or isRare or isVein then
+			burst(data.Position, (isCrit or isVein) and Color3.fromRGB(255, 220, 55) or Color3.new(1, 1, 1):Lerp(color, 0.45), 32, 28, SPARKLE_TEXTURE, 1.0)
 		end
-		spawnDebris(data.Position, color, isRare and 9 or 6)
+		spawnDebris(data.Position, color, isRare and 9 or 6, debrisMat)
 
 		if isMine and typeof(data.Value) == "number" then
 			local w = typeof(data.Weight) == "number" and math.floor(data.Weight) or 1
 			local weightTag = w > 1 and (" (" .. tostring(w) .. " sp)") or ""
+			local veinTag = isVein and " ✨3x VEIN!" or ""
 			local feverTag = data.IsFloodFever == true and " ⚡2x RISK!" or ""
-			local valText = (isCrit and ("CRIT! +" .. tostring(data.Value)) or ("+" .. tostring(data.Value))) .. weightTag .. feverTag
+			local valText = (isCrit and ("CRIT! +" .. tostring(data.Value)) or ("+" .. tostring(data.Value))) .. weightTag .. veinTag .. feverTag
 			popup(
 				fxPos + Vector3.new(0, 1.5, 0),
 				valText,
-				(isCrit or isRare or data.IsFloodFever == true) and Color3.fromRGB(255, 220, 65) or Color3.fromRGB(90, 255, 120),
-				(isCrit or data.IsFloodFever == true) and 1.4 or (isRare and 1.28 or 1.0)
+				(isCrit or isRare or isVein or data.IsFloodFever == true) and Color3.fromRGB(255, 220, 65) or Color3.fromRGB(90, 255, 120),
+				(isVein or isCrit or data.IsFloodFever == true) and 1.48 or (isRare and 1.28 or 1.0)
 			)
 			if comboCount >= 2 then
 				popup(
@@ -534,6 +538,20 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 					math.min(1.35, 0.85 + comboCount * 0.05)
 				)
 			end
+		end
+	elseif kind == "ChestBreak" then
+		local gold = Color3.fromRGB(255, 215, 55)
+		burst(data.Position, gold, 48, 34, SPARKLE_TEXTURE, 1.0)
+		spawnDebris(data.Position, Color3.fromRGB(165, 98, 42), 8, Enum.Material.WoodPlanks)
+		if isMine then
+			addCameraShake(0.42)
+			play2D(Config.Sounds.CrystalChime, 0.6, 1.35)
+			task.delay(0.08, function() play2D(Config.Sounds.CrystalChime, 0.65, 1.75) end)
+			task.delay(0.16, function() play2D(Config.Sounds.CrystalChime, 0.7, 2.1) end)
+			local rewardText = typeof(data.RewardText) == "string" and data.RewardText or "TREASURE!"
+			popup(fxPos + Vector3.new(0, 2.2, 0), "🧰 TREASURE CHEST!\n" .. rewardText, gold, 1.58)
+		else
+			play3D(Config.Sounds.CrystalChime, fxPos, 0.4, 1.65)
 		end
 	elseif kind == "LuckyBreak" then
 		local gold = Color3.fromRGB(255, 215, 45)

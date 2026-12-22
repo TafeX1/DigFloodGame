@@ -45,6 +45,8 @@ type BlockData = {
 	Layer: Config.MineLayer,
 	BaseColor: Color3,
 	IsLucky: boolean,
+	IsVein: boolean,
+	IsChest: boolean,
 }
 
 type WorldState = {
@@ -69,6 +71,8 @@ export type DamageResult = {
 	Position: Vector3,
 	Color: Color3,
 	IsLucky: boolean,
+	IsVein: boolean,
+	IsChest: boolean,
 }
 
 export type ShopPadEntry = {
@@ -625,6 +629,41 @@ local function buildWorld(def: Config.WorldDef): WorldState
 		pl.Parent = orb
 	end
 
+	-- Distinct Low-Part-Count Themed Landmark beside each island's Pit Rim (4-6 parts per island!)
+	local lm = Instance.new("Folder")
+	lm.Name = "IslandLandmark"
+	lm.Parent = zone
+	local lmBase = origin + Vector3.new(0, SURFACE, rim + 12)
+	if def.Id == 1 then
+		-- Classic Mine: Wooden Minehead Crane Arch
+		makePartCF("PostL", Vector3.new(2, 18, 2), CFrame.new(lmBase + Vector3.new(-10, 9, 0)), Color3.fromRGB(115, 78, 45), Enum.Material.WoodPlanks, lm)
+		makePartCF("PostR", Vector3.new(2, 18, 2), CFrame.new(lmBase + Vector3.new(10, 9, 0)), Color3.fromRGB(115, 78, 45), Enum.Material.WoodPlanks, lm)
+		makePartCF("CrossBeam", Vector3.new(24, 2.2, 2.4), CFrame.new(lmBase + Vector3.new(0, 18.5, 0)), Color3.fromRGB(95, 62, 35), Enum.Material.WoodPlanks, lm)
+		makePartCF("Lantern", Vector3.new(2.2, 2.6, 2.2), CFrame.new(lmBase + Vector3.new(0, 15.8, 0)), Color3.fromRGB(255, 215, 85), Enum.Material.Neon, lm)
+	elseif def.Id == 4 or def.Id == 5 then
+		-- Crystal / Frozen: Giant Glowing Crystal / Ice Spire Cluster
+		makePartCF("SpireMain", Vector3.new(5, 26, 5), CFrame.new(lmBase + Vector3.new(0, 12, 0)) * CFrame.Angles(math.rad(6), math.rad(15), math.rad(-5)), def.AccentColor, def.Id == 5 and Enum.Material.Ice or Enum.Material.Neon, lm)
+		makePartCF("SpireL", Vector3.new(3.5, 16, 3.5), CFrame.new(lmBase + Vector3.new(-6, 7.5, 1.5)) * CFrame.Angles(math.rad(-10), 0, math.rad(18)), def.AccentColor:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Neon, lm)
+		makePartCF("SpireR", Vector3.new(3.5, 14, 3.5), CFrame.new(lmBase + Vector3.new(6, 6.5, -1)) * CFrame.Angles(math.rad(10), 0, math.rad(-18)), def.AccentColor:Lerp(Color3.new(1, 1, 1), 0.2), Enum.Material.Neon, lm)
+	elseif def.Id == 6 or def.Id == 10 then
+		-- Magma Core / Omega: Twin Basalt Pillars + Glowing Energy Core
+		makePartCF("PillarL", Vector3.new(4.5, 22, 4.5), CFrame.new(lmBase + Vector3.new(-9, 11, 0)), Color3.fromRGB(32, 22, 28), Enum.Material.Basalt, lm)
+		makePartCF("PillarR", Vector3.new(4.5, 22, 4.5), CFrame.new(lmBase + Vector3.new(9, 11, 0)), Color3.fromRGB(32, 22, 28), Enum.Material.Basalt, lm)
+		local orb = makePartCF("CoreOrb", Vector3.new(6.5, 6.5, 6.5), CFrame.new(lmBase + Vector3.new(0, 17, 0)), def.AccentColor, Enum.Material.Neon, lm)
+		orb.Shape = Enum.PartType.Ball
+	elseif def.Id == 8 or def.Id == 9 then
+		-- Neon Cyber / Void Rift: Glowing Neon Cyber Archway
+		makePartCF("ArchL", Vector3.new(2.6, 22, 2.6), CFrame.new(lmBase + Vector3.new(-11, 11, 0)), Color3.fromRGB(28, 34, 52), Enum.Material.Metal, lm)
+		makePartCF("ArchR", Vector3.new(2.6, 22, 2.6), CFrame.new(lmBase + Vector3.new(11, 11, 0)), Color3.fromRGB(28, 34, 52), Enum.Material.Metal, lm)
+		makePartCF("NeonTop", Vector3.new(25, 2.2, 2.2), CFrame.new(lmBase + Vector3.new(0, 22.5, 0)), def.AccentColor, Enum.Material.Neon, lm)
+		makePartCF("NeonSub", Vector3.new(19, 1.2, 1.2), CFrame.new(lmBase + Vector3.new(0, 19.2, 0)), Color3.fromRGB(255, 75, 210), Enum.Material.Neon, lm)
+	else
+		-- Mossy / Sandstone / Emerald: Tiered Monument Obelisk
+		makePartCF("Base", Vector3.new(10, 3, 10), CFrame.new(lmBase + Vector3.new(0, 1.5, 0)), def.WallColor, Enum.Material.Sandstone, lm)
+		makePartCF("Shaft", Vector3.new(5.5, 18, 5.5), CFrame.new(lmBase + Vector3.new(0, 12, 0)), def.WallColor:Lerp(Color3.new(1, 1, 1), 0.12), Enum.Material.Slate, lm)
+		makePartCF("Cap", Vector3.new(6.5, 2.4, 6.5), CFrame.new(lmBase + Vector3.new(0, 22.2, 0)), def.AccentColor, Enum.Material.Neon, lm)
+	end
+
 	-- Richer Themed Decor & Landmarks around the bigger plaza
 	local decor = Instance.new("Folder")
 	decor.Name = "WorldDecor"
@@ -711,19 +750,30 @@ local function spawnBlock(worldId: number, x: number, row: number, z: number)
 
 	local baseLayer = Config.GetLayerForRow(row)
 	local layer = Config.GetWorldLayer(worldId, baseLayer.Index)
-	local isLucky = row >= 2 and math.random() < currentLuckyChance
-	local baseColor = isLucky and Color3.fromRGB(255, 210, 35)
-		or layer.Color:Lerp(Color3.new(0, 0, 0), math.random() * 0.08)
-	-- Lucky Blocks are 5x tougher than normal blocks in their layer!
-	local hp = isLucky and (layer.HP * Config.Mine.LuckyHPMultiplier) or layer.HP
+	local roll = math.random()
+	local isLucky = row >= 2 and roll < currentLuckyChance
+	local isChest = (not isLucky) and row >= 6 and roll < (currentLuckyChance + 0.018)
+	local isVein = (not isLucky) and (not isChest) and row >= 3 and roll < (currentLuckyChance + 0.068)
+
+	local baseColor = if isLucky
+		then Color3.fromRGB(255, 210, 35)
+		elseif isChest then Color3.fromRGB(165, 98, 42)
+		elseif isVein then layer.Color:Lerp(Color3.fromRGB(255, 225, 85), 0.55)
+		else layer.Color:Lerp(Color3.new(0, 0, 0), math.random() * 0.08)
+
+	local hp = if isLucky
+		then (layer.HP * Config.Mine.LuckyHPMultiplier)
+		elseif isChest then math.max(4, math.round(layer.HP * 2.5))
+		elseif isVein then math.max(3, math.round(layer.HP * 1.6))
+		else layer.HP
 
 	local part = Instance.new("Part")
-	part.Name = isLucky and "LuckyBlock" or "Block"
+	part.Name = if isLucky then "LuckyBlock" elseif isChest then "TreasureChest" elseif isVein then "RareVein" else "Block"
 	part.Anchored = true
 	part.Size = Vector3.one * BLOCK
 	part.CFrame = CFrame.new(cellCenter(ws.Def.Origin, x, row, z))
 	part.Color = baseColor
-	part.Material = isLucky and Enum.Material.Neon or layer.Material
+	part.Material = if isLucky or isVein then Enum.Material.Neon elseif isChest then Enum.Material.WoodPlanks else layer.Material
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part:SetAttribute("MineBlock", true)
@@ -735,6 +785,24 @@ local function spawnBlock(worldId: number, x: number, row: number, z: number)
 		addLuckyFace(part, Enum.NormalId.Top)
 		addLuckyFace(part, Enum.NormalId.Front)
 		addLuckyFace(part, Enum.NormalId.Back)
+	elseif isChest then
+		part:SetAttribute("TreasureChest", true)
+		local hl = Instance.new("Highlight")
+		hl.FillColor = Color3.fromRGB(255, 200, 45)
+		hl.FillTransparency = 0.65
+		hl.OutlineColor = Color3.fromRGB(255, 235, 110)
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = part
+	elseif isVein then
+		part:SetAttribute("RareVein", true)
+		local hl = Instance.new("Highlight")
+		hl.FillColor = Color3.fromRGB(255, 225, 85)
+		hl.FillTransparency = 0.78
+		hl.OutlineColor = Color3.fromRGB(255, 240, 140)
+		hl.OutlineTransparency = 0.1
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = part
 	end
 	part.Parent = ws.BlocksFolder
 
@@ -750,6 +818,8 @@ local function spawnBlock(worldId: number, x: number, row: number, z: number)
 		Layer = layer,
 		BaseColor = baseColor,
 		IsLucky = isLucky,
+		IsVein = isVein,
+		IsChest = isChest,
 	}
 end
 
@@ -954,6 +1024,8 @@ function MineManager.DamageBlock(part: BasePart, damage: number): DamageResult?
 		Position = position,
 		Color = data.BaseColor,
 		IsLucky = data.IsLucky,
+		IsVein = data.IsVein,
+		IsChest = data.IsChest,
 	}
 
 	if result.Broken then

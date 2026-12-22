@@ -2894,8 +2894,74 @@ end
 ----------------------------------------------------------------------
 local lastSecondTick = 0
 
+-- Full-Backpack In-World SellZone Waypoint Beam (guides player straight to current island's SellZone!)
+local sellBeaconPart = Instance.new("Part")
+sellBeaconPart.Name = "FullBackpackSellBeacon"
+sellBeaconPart.Anchored = true
+sellBeaconPart.CanCollide = false
+sellBeaconPart.CanQuery = false
+sellBeaconPart.CanTouch = false
+sellBeaconPart.Transparency = 1
+sellBeaconPart.Size = Vector3.new(1, 1, 1)
+sellBeaconPart.Parent = workspace
+
+local sellBeaconAtt = Instance.new("Attachment")
+sellBeaconAtt.Parent = sellBeaconPart
+
+local sellBeam = Instance.new("Beam")
+sellBeam.Color = ColorSequence.new(Color3.fromRGB(65, 235, 125), Color3.fromRGB(255, 220, 65))
+sellBeam.Width0 = 0.55
+sellBeam.Width1 = 1.05
+sellBeam.FaceCamera = true
+sellBeam.LightEmission = 1
+sellBeam.TextureSpeed = 2.5
+sellBeam.Enabled = false
+sellBeam.Attachment1 = sellBeaconAtt
+sellBeam.Parent = sellBeaconPart
+
+local sellPlayerAtt: Attachment? = nil
+local function attachSellBeamToChar(char: Model)
+	local r = char:WaitForChild("HumanoidRootPart", 5)
+	if r and r:IsA("BasePart") then
+		if sellPlayerAtt then
+			sellPlayerAtt:Destroy()
+		end
+		local a = Instance.new("Attachment")
+		a.Parent = r
+		sellPlayerAtt = a
+		sellBeam.Attachment0 = a
+	end
+end
+if player.Character then
+	task.spawn(attachSellBeamToChar, player.Character)
+end
+player.CharacterAdded:Connect(attachSellBeamToChar)
+
 RunService.RenderStepped:Connect(function(dt: number)
 	local now = os.clock()
+
+	-- Toggle Full-Backpack SellZone Waypoint Beam cleanly
+	if isBackpackFull then
+		local ch = player.Character
+		local rt = ch and ch:FindFirstChild("HumanoidRootPart")
+		if rt and rt:IsA("BasePart") then
+			local bestOrigin = Config.Worlds[1].Origin
+			local bestD = math.huge
+			for _, w in Config.Worlds do
+				local d = (rt.Position - w.Origin).Magnitude
+				if d < bestD then
+					bestD = d
+					bestOrigin = w.Origin
+				end
+			end
+			sellBeaconPart.Position = bestOrigin + Vector3.new(-38, Config.Mine.SurfaceY + 3.5, -76)
+			sellBeam.Enabled = true
+		else
+			sellBeam.Enabled = false
+		end
+	elseif sellBeam.Enabled then
+		sellBeam.Enabled = false
+	end
 
 	-- Smoothly rotate Live 3D Shop Preview model
 	if shopBackdrop.Visible and previewPanel.Visible and previewModel and previewModel.PrimaryPart then
