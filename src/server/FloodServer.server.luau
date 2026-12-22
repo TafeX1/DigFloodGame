@@ -282,8 +282,18 @@ local function runFloodRise(evt: Config.SpecialEventDef)
 					if escapes then
 						escapes.Value += 1
 					end
+					-- Clutch Escape Bonus: surviving with unbanked ore grants +3 bonus Diamonds!
+					local bp = getStat(player, "Backpack")
+					local clutchBonus = 0
+					if bp and bp.Value > 0 then
+						local dia = getStat(player, "Diamonds")
+						if dia then
+							dia.Value += 3
+							clutchBonus = 3
+						end
+					end
 					GameHooksEvent:Fire(player, "SurviveFloods", 1)
-					FloodEvent:FireClient(player, "Survived", 0)
+					FloodEvent:FireClient(player, "Survived", clutchBonus)
 				end
 			end
 		end

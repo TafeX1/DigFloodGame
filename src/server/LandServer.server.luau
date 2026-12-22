@@ -384,12 +384,25 @@ local function createMiniPetModel(def: Config.PetDef, basePos: Vector3, parent: 
 		spEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		spEmit.Color = ColorSequence.new(def.AccentColor, def.BodyColor)
 		spEmit.LightEmission = 0.9
-		spEmit.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.32), NumberSequenceKeypoint.new(1, 0) })
-		spEmit.Lifetime = NumberRange.new(0.4, 0.75)
-		spEmit.Rate = 7
-		spEmit.Speed = NumberRange.new(1, 2.5)
+		spEmit.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, def.Tier == 3 and 0.48 or 0.32), NumberSequenceKeypoint.new(1, 0) })
+		spEmit.Lifetime = NumberRange.new(0.4, 0.8)
+		spEmit.Rate = def.Tier == 3 and 14 or 7
+		spEmit.Speed = NumberRange.new(1, 2.8)
 		spEmit.SpreadAngle = Vector2.new(180, 180)
 		spEmit.Parent = body
+	end
+
+	-- Clear Visual Tier Distinction: Tier 2 (Rare) gets glowing halo ring; Tier 3 (Mythic) gets floating Crown + PointLight!
+	if def.Tier >= 2 then
+		addPart("TierRing", Vector3.new(3.2, 0.16, 3.2), CFrame.new(0, -1.25, 0), def.AccentColor, Enum.Material.Neon, Enum.PartType.Cylinder)
+	end
+	if def.Tier >= 3 then
+		addPart("MythicCrown", Vector3.new(1.15, 0.42, 1.15), CFrame.new(0, 1.85, 0), Color3.fromRGB(255, 215, 45), Enum.Material.Neon, nil)
+		local pl = Instance.new("PointLight")
+		pl.Color = def.AccentColor
+		pl.Range = 14
+		pl.Brightness = 1.6
+		pl.Parent = body
 	end
 
 	-- Fixed stud-based BillboardGui so pet labels stay crisp and never overlap
@@ -643,6 +656,18 @@ UpgradePet.OnServerEvent:Connect(function(player: Player, uid: any, statType: an
 	savePetAttributes(player, state)
 	local label = field == "sellLvl" and "Sell Bonus" or (field == "speedLvl" and "Run Speed" or "Dig Speed")
 	syncClient(state, string.format("Upgraded %s to Lv %d!", label, curLvl + 1))
+
+	if curLvl + 1 >= Config.PetUpgrades.MaxLevel then
+		local announce = remotesFolder:FindFirstChild(Config.Remotes.ServerAnnouncement)
+		if announce and announce:IsA("RemoteEvent") then
+			local petDef = Config.GetPet(pet.petId)
+			announce:FireAllClients(
+				"💎 MAX PET UPGRADE!",
+				string.format("%s maxed %s's %s to Lv 10!", player.DisplayName, petDef and petDef.Name or "Pet", label),
+				Color3.fromRGB(95, 235, 255)
+			)
+		end
+	end
 end)
 
 ----------------------------------------------------------------------

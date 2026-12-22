@@ -244,12 +244,35 @@ alertLabel.BackgroundTransparency = 1
 alertLabel.Size = UDim2.new(1, -20, 1, 0)
 alertLabel.Position = UDim2.fromOffset(10, 0)
 alertLabel.Font = Enum.Font.FredokaOne
-alertLabel.Text = "⚠️ FLOOD IN 10s — ESCAPE TO THE SURFACE!"
+alertLabel.Text = "⚠️ FLOOD IN 10s — 2x RISK BONUS IN PIT! ESCAPE NOW!"
 alertLabel.TextScaled = true
 alertLabel.TextColor3 = Color3.new(1, 1, 1)
 alertLabel.TextStrokeColor3 = Color3.fromRGB(70, 0, 0)
 alertLabel.TextStrokeTransparency = 0.2
 alertLabel.Parent = alertBanner
+
+-- First-Minute Hook: Compact Island Next-Goal Tracker Pill (right below Timer)
+local goalPill = Instance.new("Frame")
+goalPill.Name = "IslandGoalPill"
+goalPill.AnchorPoint = Vector2.new(0.5, 0)
+goalPill.Position = UDim2.new(0.5, 0, 0, 58)
+goalPill.Size = UDim2.fromOffset(320, 26)
+goalPill.BackgroundColor3 = BG_DARK
+goalPill.BackgroundTransparency = 0.16
+goalPill.BorderSizePixel = 0
+goalPill.Parent = hudGui
+addCorner(goalPill, 13)
+addStroke(goalPill, COLOR_CYAN, 1.3, 0.35)
+
+local goalLabel = Instance.new("TextLabel")
+goalLabel.BackgroundTransparency = 1
+goalLabel.Size = UDim2.new(1, -16, 1, 0)
+goalLabel.Position = UDim2.fromOffset(8, 0)
+goalLabel.Font = Enum.Font.GothamBold
+goalLabel.Text = "🎯 Goal: Unlock Mossy Caverns (0 / 4,500 🪙)"
+goalLabel.TextSize = 12
+goalLabel.TextColor3 = COLOR_TEXT
+goalLabel.Parent = goalPill
 
 -- Pulsing Backpack Full Banner
 local fullBanner = Instance.new("Frame")
@@ -1166,15 +1189,19 @@ local function showPreviewForTab(tabName: string, index: number)
 		local idx = math.clamp(index, 1, #Config.Shovels)
 		previewBrowseIndex = idx
 		local s = Config.Shovels[idx]
+		local eq = getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+		local eqShovel = Config.GetShovel(eq)
+		local dmgDelta = s.Damage - eqShovel.Damage
+		local deltaTag = if dmgDelta > 0 then string.format(" (+%d ▲)", dmgDelta) elseif dmgDelta < 0 then string.format(" (%d ▼)", dmgDelta) else ""
 		local layer = Config.Layers[s.UnlocksLayer]
 		local unlocks = s.UnlocksLayer >= #Config.Layers and "All 10 Layers" or (layer and layer.Name or "All")
+		local wDef = Config.GetWorld(s.WorldId)
 		previewNameLbl.Text = string.format("[W%d] %s", s.WorldId, s.Name)
-		previewStatsLbl.Text = string.format("DMG: %d  •  Unlocks: %s\nPrice: %s", s.Damage, unlocks, s.Price == 0 and "FREE" or formatCash(s.Price))
+		previewStatsLbl.Text = string.format("DMG: %d%s  •  Unlocks: %s\nPrice: %s", s.Damage, deltaTag, unlocks, s.Price == 0 and "FREE" or (formatCash(s.Price):gsub("^%$", "") .. " " .. wDef.CurrencyIcon))
 		previewStroke.Color = s.Color
 		buildShovelPreview(s.Level, s.Color, s.Color:Lerp(Color3.new(1, 1, 1), 0.35), s.Level >= 4 and Enum.Material.Neon or Enum.Material.Metal, s.Level >= 4)
 
 		local owned = getAttrLevel("OwnedShovelLevel", #Config.Shovels)
-		local eq = getAttrLevel("EquippedShovelLevel", #Config.Shovels)
 		if idx == eq then
 			previewActionBtn.Text = "EQUIPPED"
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
@@ -1199,13 +1226,17 @@ local function showPreviewForTab(tabName: string, index: number)
 		local idx = math.clamp(index, 1, #Config.Backpacks)
 		previewBrowseIndex = idx
 		local bp = Config.Backpacks[idx]
+		local eq = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
+		local eqPack = Config.GetBackpack(eq)
+		local capDelta = bp.Capacity - eqPack.Capacity
+		local capTag = if capDelta > 0 then string.format(" (+%d ▲)", capDelta) elseif capDelta < 0 then string.format(" (%d ▼)", capDelta) else ""
+		local wDef = Config.GetWorld(bp.WorldId)
 		previewNameLbl.Text = string.format("[W%d] %s", bp.WorldId, bp.Name)
-		previewStatsLbl.Text = string.format("Capacity: %d Space\nPrice: %s", bp.Capacity, bp.Price == 0 and "FREE" or formatCash(bp.Price))
+		previewStatsLbl.Text = string.format("Capacity: %d%s Space\nPrice: %s", bp.Capacity, capTag, bp.Price == 0 and "FREE" or (formatCash(bp.Price):gsub("^%$", "") .. " " .. wDef.CurrencyIcon))
 		previewStroke.Color = bp.Color
 		buildBackpackPreview(bp.Color, bp.Level)
 
 		local owned = getAttrLevel("OwnedBackpackLevel", #Config.Backpacks)
-		local eq = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
 		if idx == eq then
 			previewActionBtn.Text = "EQUIPPED"
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
@@ -1230,12 +1261,14 @@ local function showPreviewForTab(tabName: string, index: number)
 		local idx = math.clamp(index, 1, #Config.Jetpacks)
 		previewBrowseIndex = idx
 		local jp = Config.Jetpacks[idx]
+		local owned = getAttrLevel("JetpackLevel", #Config.Jetpacks)
+		local curJP = Config.GetJetpack(owned)
+		local fuelDelta = math.round((jp.MaxFuel - curJP.MaxFuel) * 10) / 10
+		local fuelTag = if fuelDelta > 0 then string.format(" (+%.1fs ▲)", fuelDelta) else ""
 		previewNameLbl.Text = jp.Name
-		previewStatsLbl.Text = string.format("%s\nPrice: %s", jp.Description, jp.Price == 0 and "FREE" or formatCash(jp.Price))
+		previewStatsLbl.Text = string.format("%s%s\nPrice: %s", jp.Description, fuelTag, jp.Price == 0 and "FREE" or formatCash(jp.Price))
 		previewStroke.Color = jp.FlameColor
 		buildJetpackPreview(jp.FrameColor, jp.FlameColor, jp.CoreColor)
-
-		local owned = getAttrLevel("JetpackLevel", #Config.Jetpacks)
 		if idx <= owned then
 			previewActionBtn.Text = idx == owned and "EQUIPPED" or "OWNED"
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
@@ -2401,6 +2434,21 @@ task.spawn(function()
 		local bal = typeof(balAttr) == "number" and math.max(0, math.floor(balAttr)) or (wid == 1 and currentCash or 0)
 		cashValueLabel.Text = wDef.CurrencyIcon .. " " .. formatCash(bal):gsub("^%$", "")
 		shopCashLbl.Text = wDef.CurrencyIcon .. " " .. formatCash(bal):gsub("^%$", "") .. " " .. wDef.CurrencyName
+		-- Update Island Next-Goal Tracker Pill
+		local nextW = Config.Worlds[wid + 1]
+		if nextW and not hasWorldUnlockedClient(nextW.Id) then
+			goalLabel.Text = string.format(
+				"🎯 Goal: Unlock %s (%s / %s %s)",
+				nextW.Name,
+				formatCash(bal):gsub("^%$", ""),
+				formatCash(nextW.CashCost):gsub("^%$", ""),
+				wDef.CurrencyIcon
+			)
+		elseif wid < #Config.Worlds then
+			goalLabel.Text = string.format("✨ %s Unlocked! Head to WORLDS Gate →", Config.Worlds[wid + 1].Name)
+		else
+			goalLabel.Text = "👑 Omega Dimension Master — Rebirth & Max Your 8-Pet Squad!"
+		end
 		if shouldPop then
 			popScale(cashScale, 1.15)
 		end
@@ -2544,7 +2592,11 @@ FloodEvent.OnClientEvent:Connect(function(kind: string, amount: number?)
 		task.delay(0.1, function()
 			play2D(Config.Sounds.CashSound, 0.85, 2.0)
 		end)
-		showEventBanner("SURVIVED!", "You made it to the Safe Zone! (+1 Escape)", COLOR_GREEN, 2.8)
+		local clutch = typeof(amount) == "number" and amount or 0
+		local sub = clutch > 0
+			and string.format("Clutch Escape with Loot! (+1 Escape & +%d 💎)", clutch)
+			or "You made it to the Safe Zone! (+1 Escape)"
+		showEventBanner("SURVIVED!", sub, COLOR_GREEN, 2.8)
 	end
 end)
 
@@ -2874,6 +2926,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if isBackpackFull and fullBanner.Visible then
 		fullScale.Scale = 1 + 0.04 * math.sin(now * 7)
 	end
+	goalPill.Visible = (not alertBanner.Visible) and (not raceJoinBanner.Visible)
 
 	if currentPhase == "Warning" or currentPhase == "Flood" then
 		local speed = currentPhase == "Flood" and 8 or 5

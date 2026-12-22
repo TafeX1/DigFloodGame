@@ -771,7 +771,11 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 
 	if result.Broken then
 		local worldDef = Config.GetWorld(result.WorldId)
-		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult))
+		-- Flood Fever Risk/Reward: 2x Ore Value when digging during Warning or Flood Rising!
+		local floodPhase = ReplicatedStorage:GetAttribute("FloodPhase")
+		local isFloodFever = (floodPhase == "Warning" or floodPhase == "Flood")
+		local riskMult = isFloodFever and 2.0 or 1.0
+		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult))
 
 		local backpackStat = getStat(player, "Backpack")
 		if backpackStat then
@@ -852,6 +856,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				LayerIndex = result.LayerIndex,
 				LayerName = result.LayerName,
 				IsCrit = isCrit,
+				IsFloodFever = isFloodFever,
 				DiggerId = player.UserId,
 			})
 		end

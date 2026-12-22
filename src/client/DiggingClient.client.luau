@@ -517,13 +517,14 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 
 		if isMine and typeof(data.Value) == "number" then
 			local w = typeof(data.Weight) == "number" and math.floor(data.Weight) or 1
-			local weightTag = w > 1 and ("  (" .. tostring(w) .. " sp)") or ""
-			local valText = (isCrit and ("CRIT! +$" .. tostring(data.Value)) or ("+$" .. tostring(data.Value))) .. weightTag
+			local weightTag = w > 1 and (" (" .. tostring(w) .. " sp)") or ""
+			local feverTag = data.IsFloodFever == true and " ⚡2x RISK!" or ""
+			local valText = (isCrit and ("CRIT! +" .. tostring(data.Value)) or ("+" .. tostring(data.Value))) .. weightTag .. feverTag
 			popup(
 				fxPos + Vector3.new(0, 1.5, 0),
 				valText,
-				(isCrit or isRare) and Color3.fromRGB(255, 220, 65) or Color3.fromRGB(90, 255, 120),
-				isCrit and 1.45 or (isRare and 1.3 or 1.0)
+				(isCrit or isRare or data.IsFloodFever == true) and Color3.fromRGB(255, 220, 65) or Color3.fromRGB(90, 255, 120),
+				(isCrit or data.IsFloodFever == true) and 1.4 or (isRare and 1.28 or 1.0)
 			)
 			if comboCount >= 2 then
 				popup(

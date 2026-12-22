@@ -665,10 +665,16 @@ Config.Codes = {
 	SPEED = { Cash = 0, Diamonds = 15, BoostSeconds = 0, Label = "+15 Diamonds!" },
 }
 
+-- Celebrate every new island unlock (2..10) since each is a major 10-40+ min milestone!
 Config.MilestoneWorlds = {
+	[2] = true,
 	[3] = true,
+	[4] = true,
 	[5] = true,
+	[6] = true,
 	[7] = true,
+	[8] = true,
+	[9] = true,
 	[10] = true,
 }
 
