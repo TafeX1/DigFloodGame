@@ -1,0 +1,271 @@
+-- ProgressionServer
+-- Handles Playtime Rewards (6 timed milestones per session) and Repeatable Challenges (3 active quests).
+-- Listens to ServerStorage.GameHooks for BlockBroken, FloodSurvived, SoldCash, LuckyBroken.
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+----------------------------------------------------------------------
+-- Remotes & Internal GameHooks BindableEvent
+----------------------------------------------------------------------
+local remotesFolder = ReplicatedStorage:FindFirstChild(Config.Remotes.FolderName)
+if not remotesFolder then
+	remotesFolder = Instance.new("Folder")
+	remotesFolder.Name = Config.Remotes.FolderName
+	remotesFolder.Parent = ReplicatedStorage
+end
+
+local function getRemote(name: string): RemoteEvent
+	local remote = remotesFolder:FindFirstChild(name)
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = remotesFolder
+	end
+	return remote :: RemoteEvent
+end
+
+local ClaimGift = getRemote(Config.Remotes.ClaimGift)
+local ClaimQuest = getRemote(Config.Remotes.ClaimQuest)
+local ProgressionSync = getRemote(Config.Remotes.ProgressionSync)
+
+local gameHooks = ServerStorage:FindFirstChild("GameHooks")
+if not gameHooks then
+	gameHooks = Instance.new("BindableEvent")
+	gameHooks.Name = "GameHooks"
+	gameHooks.Parent = ServerStorage
+end
+local GameHooksEvent = gameHooks :: BindableEvent
+
+----------------------------------------------------------------------
+-- State per player
+----------------------------------------------------------------------
+type ActiveQuest = {
+	Type: string,
+	Label: string,
+	Progress: number,
+	Target: number,
+	Reward: number,
+	Tier: number,
+}
+
+type PlayerProgress = {
+	JoinTime: number,
+	ClaimedGifts: { [number]: boolean },
+	Quests: { ActiveQuest },
+	NextTemplateIdx: number,
+}
+
+local playerStates: { [Player]: PlayerProgress } = {}
+
+local function getCash(player: Player): IntValue?
+	local ls = player:FindFirstChild("leaderstats")
+	local c = ls and ls:FindFirstChild("Cash")
+	if c and c:IsA("IntValue") then
+		return c
+	end
+	return nil
+end
+
+local function addTempBoost(player: Player, seconds: number)
+	if seconds <= 0 then
+		return
+	end
+	local now = os.time()
+	local cur = player:GetAttribute("TempBoostEnd")
+	local base = typeof(cur) == "number" and math.max(now, cur) or now
+	player:SetAttribute("TempBoostEnd", base + seconds)
+end
+
+local function makeQuest(templateIdx: number, tier: number): ActiveQuest
+	local pool = Config.ChallengePool
+	local tmpl = pool[((templateIdx - 1) % #pool) + 1]
+	local scale = 1 + (tier - 1) * 0.65
+	local target = math.max(1, math.round(tmpl.BaseTarget * scale))
+	local reward = math.round(tmpl.BaseReward * (1 + (tier - 1) * 0.85))
+	return {
+		Type = tmpl.Type,
+		Label = string.format(tmpl.LabelFormat, target),
+		Progress = 0,
+		Target = target,
+		Reward = reward,
+		Tier = tier,
+	}
+end
+
+local function saveChallengesToAttr(player: Player, state: PlayerProgress)
+	local ok, encoded = pcall(function()
+		return HttpService:JSONEncode(state.Quests)
+	end)
+	if ok and typeof(encoded) == "string" then
+		player:SetAttribute("ChallengeDataJson", encoded)
+	end
+end
+
+local function syncClient(player: Player, toast: string?)
+	local state = playerStates[player]
+	if not state then
+		return
+	end
+	local claimedList: { number } = {}
+	for idx, claimed in state.ClaimedGifts do
+		if claimed then
+			table.insert(claimedList, idx)
+		end
+	end
+	ProgressionSync:FireClient(player, {
+		Elapsed = math.max(0, math.floor(os.clock() - state.JoinTime)),
+		ClaimedGifts = claimedList,
+		Quests = state.Quests,
+		Toast = toast,
+	})
+end
+
+local function initPlayer(player: Player)
+	-- Wait briefly for DataManager so saved ChallengeDataJson is available
+	local deadline = os.clock() + 4
+	while player.Parent and player:GetAttribute("DataLoaded") ~= true and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not player.Parent then
+		return
+	end
+
+	local quests: { ActiveQuest } = {}
+	local raw = player:GetAttribute("ChallengeDataJson")
+	if typeof(raw) == "string" and #raw > 0 then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok and typeof(decoded) == "table" and #decoded >= 3 then
+			for i = 1, 3 do
+				local q = decoded[i]
+				if typeof(q) == "table" and typeof(q.Type) == "string" and typeof(q.Target) == "number" then
+					table.insert(quests, {
+						Type = q.Type,
+						Label = typeof(q.Label) == "string" and q.Label or q.Type,
+						Progress = typeof(q.Progress) == "number" and q.Progress or 0,
+						Target = q.Target,
+						Reward = typeof(q.Reward) == "number" and q.Reward or 150,
+						Tier = typeof(q.Tier) == "number" and q.Tier or 1,
+					})
+				end
+			end
+		end
+	end
+
+	if #quests < 3 then
+		quests = {
+			makeQuest(1, 1),
+			makeQuest(2, 1),
+			makeQuest(3, 1),
+		}
+	end
+
+	local state: PlayerProgress = {
+		JoinTime = os.clock(),
+		ClaimedGifts = {},
+		Quests = quests,
+		NextTemplateIdx = 4,
+	}
+	playerStates[player] = state
+	saveChallengesToAttr(player, state)
+	syncClient(player, nil)
+end
+
+Players.PlayerAdded:Connect(function(p)
+	task.spawn(initPlayer, p)
+end)
+for _, p in Players:GetPlayers() do
+	task.spawn(initPlayer, p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	playerStates[p] = nil
+end)
+
+----------------------------------------------------------------------
+-- Progress hooks from DiggingServer / FloodServer
+----------------------------------------------------------------------
+GameHooksEvent.Event:Connect(function(player: Player, eventType: string, amount: number?)
+	local state = playerStates[player]
+	if not state then
+		return
+	end
+	local delta = typeof(amount) == "number" and amount or 1
+	local changed = false
+	for _, q in state.Quests do
+		if q.Type == eventType and q.Progress < q.Target then
+			q.Progress = math.min(q.Target, q.Progress + delta)
+			changed = true
+		end
+	end
+	if changed then
+		saveChallengesToAttr(player, state)
+		syncClient(player, nil)
+	end
+end)
+
+----------------------------------------------------------------------
+-- Claim Playtime Reward
+----------------------------------------------------------------------
+ClaimGift.OnServerEvent:Connect(function(player: Player, index: any)
+	local state = playerStates[player]
+	if not state or typeof(index) ~= "number" then
+		return
+	end
+	local idx = math.floor(index)
+	local def = Config.PlaytimeRewards[idx]
+	if not def or state.ClaimedGifts[idx] then
+		return
+	end
+	if os.clock() - state.JoinTime < def.Seconds then
+		return
+	end
+
+	state.ClaimedGifts[idx] = true
+	local cash = getCash(player)
+	if cash then
+		cash.Value += def.Cash
+	end
+	if def.BoostSeconds > 0 then
+		addTempBoost(player, def.BoostSeconds)
+	end
+
+	local msg = def.BoostSeconds > 0
+		and string.format("Claimed $%d + %ds 2x Cash Boost!", def.Cash, def.BoostSeconds)
+		or string.format("Claimed $%d Playtime Gift!", def.Cash)
+	syncClient(player, msg)
+end)
+
+----------------------------------------------------------------------
+-- Claim Completed Quest & Cycle Next Scaled Quest
+----------------------------------------------------------------------
+ClaimQuest.OnServerEvent:Connect(function(player: Player, slot: any)
+	local state = playerStates[player]
+	if not state or typeof(slot) ~= "number" then
+		return
+	end
+	local i = math.floor(slot)
+	local q = state.Quests[i]
+	if not q or q.Progress < q.Target then
+		return
+	end
+
+	local reward = q.Reward
+	local nextTier = q.Tier + 1
+	local cash = getCash(player)
+	if cash then
+		cash.Value += reward
+	end
+
+	state.Quests[i] = makeQuest(state.NextTemplateIdx, nextTier)
+	state.NextTemplateIdx += 1
+	saveChallengesToAttr(player, state)
+	syncClient(player, string.format("Quest Complete! +$%d Cash!", reward))
+end)
+
+print("[ProgressionServer] Playtime Rewards & Challenges ready")

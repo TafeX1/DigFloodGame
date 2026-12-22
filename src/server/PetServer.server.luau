@@ -1,0 +1,190 @@
+-- PetServer
+-- Handles the 3 Physical Egg Pedestals on the Hub Plaza, server-side proximity checks,
+-- weighted rarity rolling, unique pet UID generation, and hatch feedback.
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local MineManager = require(script.Parent:WaitForChild("MineManager"))
+
+MineManager.Init()
+
+----------------------------------------------------------------------
+-- Remotes & Internal PetHooks
+----------------------------------------------------------------------
+local remotesFolder = ReplicatedStorage:FindFirstChild(Config.Remotes.FolderName)
+if not remotesFolder then
+	remotesFolder = Instance.new("Folder")
+	remotesFolder.Name = Config.Remotes.FolderName
+	remotesFolder.Parent = ReplicatedStorage
+end
+
+local function getRemote(name: string): RemoteEvent
+	local remote = remotesFolder:FindFirstChild(name)
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = remotesFolder
+	end
+	return remote :: RemoteEvent
+end
+
+local EggPrompt = getRemote(Config.Remotes.EggPrompt)
+local HatchEgg = getRemote(Config.Remotes.HatchEgg)
+local HatchResult = getRemote(Config.Remotes.HatchResult)
+
+local petHooks = ServerStorage:FindFirstChild("PetHooks")
+if not petHooks then
+	petHooks = Instance.new("BindableEvent")
+	petHooks.Name = "PetHooks"
+	petHooks.Parent = ServerStorage
+end
+local PetHooksEvent = petHooks :: BindableEvent
+
+----------------------------------------------------------------------
+-- Helpers
+----------------------------------------------------------------------
+local eggZones = MineManager.GetEggZones()
+local standingEggPad: { [Player]: BasePart } = {}
+local lastHatch: { [Player]: number } = {}
+
+Players.PlayerRemoving:Connect(function(p)
+	standingEggPad[p] = nil
+	lastHatch[p] = nil
+end)
+
+local function getCash(player: Player): IntValue?
+	local ls = player:FindFirstChild("leaderstats")
+	local c = ls and ls:FindFirstChild("Cash")
+	if c and c:IsA("IntValue") then
+		return c
+	end
+	return nil
+end
+
+local function getOwnedPetCount(player: Player): number
+	local raw = player:GetAttribute("OwnedPetsJson")
+	if typeof(raw) ~= "string" or #raw == 0 then
+		return 0
+	end
+	local ok, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if ok and typeof(decoded) == "table" then
+		return #decoded
+	end
+	return 0
+end
+
+local function rollEggPet(egg: Config.EggDef): string
+	local total = 0
+	for _, entry in egg.Pool do
+		total += entry.Weight
+	end
+	local roll = math.random() * total
+	local acc = 0
+	for _, entry in egg.Pool do
+		acc += entry.Weight
+		if roll <= acc then
+			return entry.PetId
+		end
+	end
+	return egg.Pool[1].PetId
+end
+
+----------------------------------------------------------------------
+-- Egg Pedestal Pads -> Step-Off Pad Tracking (no auto-reopen while standing on pad!)
+----------------------------------------------------------------------
+for eggId, pad in eggZones do
+	pad.Touched:Connect(function(hit: BasePart)
+		local char = hit:FindFirstAncestorOfClass("Model")
+		local player = char and Players:GetPlayerFromCharacter(char)
+		if not player then
+			return
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return
+		end
+		if standingEggPad[player] == pad then
+			return
+		end
+		standingEggPad[player] = pad
+		EggPrompt:FireClient(player, true, eggId, pad.Position)
+	end)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for player, pad in standingEggPad do
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if not root or not root:IsA("BasePart") then
+				standingEggPad[player] = nil
+			else
+				local dx = math.abs(root.Position.X - pad.Position.X)
+				local dz = math.abs(root.Position.Z - pad.Position.Z)
+				if dx > pad.Size.X * 0.5 + 3.0 or dz > pad.Size.Z * 0.5 + 3.0 or root.Position.Y < Config.Mine.SurfaceY - 2 then
+					standingEggPad[player] = nil
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Physical-only HatchEgg request
+----------------------------------------------------------------------
+HatchEgg.OnServerEvent:Connect(function(player: Player, eggId: any)
+	local now = os.clock()
+	if now - (lastHatch[player] or 0) < 0.45 then
+		return
+	end
+	lastHatch[player] = now
+
+	if typeof(eggId) ~= "string" then
+		return
+	end
+	local egg = Config.GetEgg(eggId)
+	local pad = eggZones[eggId]
+	if not egg or not pad then
+		return
+	end
+
+	-- Strict physical proximity check on Safe Zone
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+	if root.Position.Y < Config.Mine.SurfaceY - 2 or (root.Position - pad.Position).Magnitude > Config.Shop.ServerBuyDistance then
+		HatchResult:FireClient(player, false, "Walk up to the Egg Pedestal to hatch!")
+		return
+	end
+
+	if getOwnedPetCount(player) >= Config.PetSystem.MaxInventory then
+		HatchResult:FireClient(player, false, "Pet Inventory full! Delete a pet first.")
+		return
+	end
+
+	local cash = getCash(player)
+	if not cash or cash.Value < egg.Price then
+		local need = egg.Price - (cash and cash.Value or 0)
+		HatchResult:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+		return
+	end
+
+	cash.Value -= egg.Price
+	local petId = rollEggPet(egg)
+	local uid = HttpService:GenerateGUID(false)
+
+	PetHooksEvent:Fire(player, "AddPet", { uid = uid, petId = petId })
+	HatchResult:FireClient(player, true, { uid = uid, petId = petId, eggId = eggId })
+end)
+
+print("[PetServer] Egg Hatchery system ready")

@@ -1,0 +1,381 @@
+-- ShopServer
+-- Handles all 6 physical Shop Booths across ALL 20 Islands with Step-Off Pad Tracking
+-- (closing the Shop UI while standing on a pad will NOT reopen it until stepping off and back on).
+-- Supports BuyItem (7 tracks), EquipTier (Shovel/Backpack switching + Downgrade Guard),
+-- BuyBoost (2x Cash, 2x Dig Speed, Flood Shield), and SkinAction (10 Shovel + 10 Jetpack skins).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local MineManager = require(script.Parent:WaitForChild("MineManager"))
+
+MineManager.Init()
+
+----------------------------------------------------------------------
+-- Remotes
+----------------------------------------------------------------------
+local remotesFolder = ReplicatedStorage:FindFirstChild(Config.Remotes.FolderName)
+if not remotesFolder then
+	remotesFolder = Instance.new("Folder")
+	remotesFolder.Name = Config.Remotes.FolderName
+	remotesFolder.Parent = ReplicatedStorage
+end
+
+local function getRemote(name: string): RemoteEvent
+	local remote = remotesFolder:FindFirstChild(name)
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = remotesFolder
+	end
+	return remote :: RemoteEvent
+end
+
+local BuyItem = getRemote(Config.Remotes.BuyItem)
+local EquipTier = getRemote(Config.Remotes.EquipTier)
+local BuyBoost = getRemote(Config.Remotes.BuyBoost)
+local SkinAction = getRemote(Config.Remotes.SkinAction)
+local ShopFeedback = getRemote(Config.Remotes.ShopFeedback)
+local ShopPrompt = getRemote(Config.Remotes.ShopPrompt)
+
+----------------------------------------------------------------------
+-- Category definitions
+----------------------------------------------------------------------
+type CategoryDef = {
+	OwnedAttr: string,
+	EquipAttr: string?,
+	LegacyAttr: string?,
+	Tiers: { { Level: number, Name: string, Price: number } },
+}
+
+local CATEGORIES: { [string]: CategoryDef } = {
+	Shovel = { OwnedAttr = "OwnedShovelLevel", EquipAttr = "EquippedShovelLevel", LegacyAttr = "ShovelLevel", Tiers = Config.Shovels :: any },
+	Backpack = { OwnedAttr = "OwnedBackpackLevel", EquipAttr = "EquippedBackpackLevel", LegacyAttr = "BackpackLevel", Tiers = Config.Backpacks :: any },
+	Jetpack = { OwnedAttr = "JetpackLevel", Tiers = Config.Jetpacks :: any },
+	Multiplier = { OwnedAttr = "MultiplierLevel", Tiers = Config.Multipliers :: any },
+	Speed = { OwnedAttr = "SpeedLevel", Tiers = Config.SpeedBoots :: any },
+	DigGloves = { OwnedAttr = "DigGlovesLevel", Tiers = Config.DigGloves :: any },
+	Lucky = { OwnedAttr = "LuckyLevel", Tiers = Config.LuckyUpgrades :: any },
+}
+
+local allShopPads = MineManager.GetAllShopPads()
+local standingOnPad: { [Player]: BasePart } = {}
+local lastBuy: { [Player]: number } = {}
+
+Players.PlayerRemoving:Connect(function(player)
+	standingOnPad[player] = nil
+	lastBuy[player] = nil
+end)
+
+local function getCash(player: Player): IntValue?
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local cash = leaderstats and leaderstats:FindFirstChild("Cash")
+	if cash and cash:IsA("IntValue") then
+		return cash
+	end
+	return nil
+end
+
+local function getAttrLevel(player: Player, attr: string, maxVal: number): number
+	local level = player:GetAttribute(attr)
+	if typeof(level) ~= "number" then
+		return 1
+	end
+	return math.clamp(math.floor(level), 1, maxVal)
+end
+
+local function isNearAnyShopBooth(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return false
+	end
+	if root.Position.Y < Config.Mine.SurfaceY - 2 then
+		return false
+	end
+	local pos = root.Position
+	for _, entry in allShopPads do
+		if (pos - entry.Pad.Position).Magnitude <= Config.Shop.ServerBuyDistance then
+			return true
+		end
+	end
+	return false
+end
+
+----------------------------------------------------------------------
+-- Step-Off Pad Tracking (prevents reopening while standing on the pad!)
+----------------------------------------------------------------------
+for _, entry in allShopPads do
+	local pad = entry.Pad
+	local tabName = entry.Tab
+	pad.Touched:Connect(function(hit: BasePart)
+		local character = hit:FindFirstAncestorOfClass("Model")
+		local player = character and Players:GetPlayerFromCharacter(character)
+		if not player then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		if standingOnPad[player] == pad then
+			return
+		end
+		standingOnPad[player] = pad
+		ShopPrompt:FireClient(player, true, tabName, pad.Position)
+	end)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for player, pad in standingOnPad do
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if not root or not root:IsA("BasePart") then
+				standingOnPad[player] = nil
+			else
+				local dx = math.abs(root.Position.X - pad.Position.X)
+				local dz = math.abs(root.Position.Z - pad.Position.Z)
+				if dx > pad.Size.X * 0.5 + 3.0 or dz > pad.Size.Z * 0.5 + 3.0 or root.Position.Y < Config.Mine.SurfaceY - 2 then
+					standingOnPad[player] = nil
+				end
+			end
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- BuyItem (sequential per category)
+----------------------------------------------------------------------
+BuyItem.OnServerEvent:Connect(function(player: Player, category: any, targetLevel: any)
+	local now = os.clock()
+	if now - (lastBuy[player] or 0) < 0.2 then
+		return
+	end
+	lastBuy[player] = now
+
+	if not isNearAnyShopBooth(player) then
+		ShopFeedback:FireClient(player, false, "Walk up to a shop booth to buy!")
+		return
+	end
+	if typeof(category) ~= "string" or typeof(targetLevel) ~= "number" then
+		return
+	end
+	local def = CATEGORIES[category]
+	if not def then
+		return
+	end
+
+	local level = math.floor(targetLevel)
+	if level < 1 or level > #def.Tiers then
+		return
+	end
+
+	local currentOwned = getAttrLevel(player, def.OwnedAttr, #def.Tiers)
+	if level <= currentOwned then
+		ShopFeedback:FireClient(player, false, "Already owned!")
+		return
+	end
+	if level ~= currentOwned + 1 then
+		local prevItem = def.Tiers[level - 1]
+		ShopFeedback:FireClient(player, false, "Buy " .. prevItem.Name .. " first!")
+		return
+	end
+
+	local item = def.Tiers[level]
+	local cash = getCash(player)
+	if not cash or cash.Value < item.Price then
+		local need = item.Price - (cash and cash.Value or 0)
+		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+		return
+	end
+
+	cash.Value -= item.Price
+	player:SetAttribute(def.OwnedAttr, level)
+	if def.EquipAttr then
+		player:SetAttribute(def.EquipAttr, level)
+	end
+	if def.LegacyAttr then
+		player:SetAttribute(def.LegacyAttr, level)
+	end
+	ShopFeedback:FireClient(player, true, "Equipped " .. item.Name .. "!")
+end)
+
+----------------------------------------------------------------------
+-- EquipTier (switch between owned Shovels & Backpacks + Downgrade Guard)
+----------------------------------------------------------------------
+EquipTier.OnServerEvent:Connect(function(player: Player, category: any, targetLevel: any)
+	if not isNearAnyShopBooth(player) then
+		ShopFeedback:FireClient(player, false, "Walk up to a shop booth to switch gear!")
+		return
+	end
+	if typeof(category) ~= "string" or typeof(targetLevel) ~= "number" then
+		return
+	end
+	if category ~= "Shovel" and category ~= "Backpack" then
+		return
+	end
+	local def = CATEGORIES[category]
+	local level = math.floor(targetLevel)
+	local owned = getAttrLevel(player, def.OwnedAttr, #def.Tiers)
+	if level < 1 or level > owned then
+		ShopFeedback:FireClient(player, false, "You don't own that tier yet!")
+		return
+	end
+
+	-- Backpack Downgrade Guard: cannot equip a smaller backpack than current held blocks!
+	if category == "Backpack" then
+		local targetPack = Config.GetBackpack(level)
+		local heldAttr = player:GetAttribute("BackpackItems")
+		local held = typeof(heldAttr) == "number" and math.max(0, math.floor(heldAttr)) or 0
+		if held > targetPack.Capacity then
+			ShopFeedback:FireClient(player, false, "Sell or empty your backpack first!")
+			return
+		end
+	end
+
+	if def.EquipAttr then
+		player:SetAttribute(def.EquipAttr, level)
+	end
+	if def.LegacyAttr then
+		player:SetAttribute(def.LegacyAttr, level)
+	end
+	ShopFeedback:FireClient(player, true, "Equipped " .. def.Tiers[level].Name .. "!")
+end)
+
+----------------------------------------------------------------------
+-- BuyBoost (Consumable Buffs: 2x Cash 3m, 2x Dig Speed 3m, Flood Shield)
+----------------------------------------------------------------------
+BuyBoost.OnServerEvent:Connect(function(player: Player, boostId: any)
+	if not isNearAnyShopBooth(player) then
+		ShopFeedback:FireClient(player, false, "Walk up to the Boosts booth to buy!")
+		return
+	end
+	if typeof(boostId) ~= "string" then
+		return
+	end
+	local item = Config.GetBoostItem(boostId)
+	if not item then
+		return
+	end
+
+	if boostId == "FloodShield" and player:GetAttribute("HasFloodShield") == true then
+		ShopFeedback:FireClient(player, false, "You already have an active Flood Shield!")
+		return
+	end
+
+	local cash = getCash(player)
+	if not cash or cash.Value < item.Price then
+		local need = item.Price - (cash and cash.Value or 0)
+		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+		return
+	end
+
+	cash.Value -= item.Price
+	local now = os.time()
+	if boostId == "Cash2x_3m" then
+		local cur = player:GetAttribute("TempBoostEnd")
+		local base = typeof(cur) == "number" and math.max(now, cur) or now
+		player:SetAttribute("TempBoostEnd", base + 180)
+		ShopFeedback:FireClient(player, true, "Activated 2x Cash Boost (3m)!")
+	elseif boostId == "DigSpeed2x_3m" then
+		local cur = player:GetAttribute("TempDigBoostEnd")
+		local base = typeof(cur) == "number" and math.max(now, cur) or now
+		player:SetAttribute("TempDigBoostEnd", base + 180)
+		ShopFeedback:FireClient(player, true, "Activated 2x Dig Speed (3m)!")
+	elseif boostId == "FloodShield" then
+		player:SetAttribute("HasFloodShield", true)
+		ShopFeedback:FireClient(player, true, "Flood Shield active! (Saves 50% loot)")
+	end
+end)
+
+----------------------------------------------------------------------
+-- Cosmetic Skin Buy / Equip (10 Shovel + 10 Jetpack skins)
+----------------------------------------------------------------------
+local function ownsSkin(player: Player, attr: string, skinId: string): boolean
+	if skinId == "Classic" then
+		return true
+	end
+	local raw = player:GetAttribute(attr)
+	if typeof(raw) ~= "string" then
+		return false
+	end
+	for token in string.gmatch(raw, "[^,]+") do
+		if token == skinId then
+			return true
+		end
+	end
+	return false
+end
+
+local function grantSkin(player: Player, attr: string, skinId: string)
+	if ownsSkin(player, attr, skinId) then
+		return
+	end
+	local raw = player:GetAttribute(attr)
+	local base = typeof(raw) == "string" and #raw > 0 and raw or "Classic"
+	player:SetAttribute(attr, base .. "," .. skinId)
+end
+
+local function getRebirths(player: Player): number
+	local ls = player:FindFirstChild("leaderstats")
+	local r = ls and ls:FindFirstChild("Rebirths")
+	return (r and r:IsA("IntValue")) and r.Value or 0
+end
+
+SkinAction.OnServerEvent:Connect(function(player: Player, kind: any, skinId: any)
+	if typeof(kind) ~= "string" or typeof(skinId) ~= "string" then
+		return
+	end
+	if not isNearAnyShopBooth(player) then
+		ShopFeedback:FireClient(player, false, "Walk up to a shop booth first!")
+		return
+	end
+
+	local ownedAttr, equippedAttr, skinDef
+	if kind == "ShovelSkin" then
+		ownedAttr = "OwnedShovelSkins"
+		equippedAttr = "EquippedShovelSkin"
+		skinDef = Config.GetShovelSkin(skinId)
+	elseif kind == "JetpackSkin" then
+		ownedAttr = "OwnedJetpackSkins"
+		equippedAttr = "EquippedJetpackSkin"
+		skinDef = Config.GetJetpackSkin(skinId)
+	else
+		return
+	end
+
+	if skinDef.Id ~= skinId then
+		return
+	end
+
+	if ownsSkin(player, ownedAttr, skinId) then
+		player:SetAttribute(equippedAttr, skinId)
+		ShopFeedback:FireClient(player, true, "Equipped " .. skinDef.Name .. " skin!")
+		return
+	end
+
+	if skinDef.RebirthReq > 0 and getRebirths(player) >= skinDef.RebirthReq then
+		grantSkin(player, ownedAttr, skinId)
+		player:SetAttribute(equippedAttr, skinId)
+		ShopFeedback:FireClient(player, true, "Unlocked & equipped " .. skinDef.Name .. "!")
+		return
+	end
+
+	local cash = getCash(player)
+	if not cash or cash.Value < skinDef.Price then
+		local need = skinDef.Price - (cash and cash.Value or 0)
+		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+		return
+	end
+
+	cash.Value -= skinDef.Price
+	grantSkin(player, ownedAttr, skinId)
+	player:SetAttribute(equippedAttr, skinId)
+	ShopFeedback:FireClient(player, true, "Purchased & equipped " .. skinDef.Name .. "!")
+end)
+
+print("[ShopServer] Multi-Island 6-Booth Shop, Gear Switching & Boosts ready")
