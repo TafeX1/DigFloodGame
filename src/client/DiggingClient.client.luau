@@ -460,7 +460,9 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 		spawnDebris(data.Position, color, isRare and 9 or 6)
 
 		if isMine and typeof(data.Value) == "number" then
-			local valText = isCrit and ("CRIT! +$" .. tostring(data.Value)) or ("+$" .. tostring(data.Value))
+			local w = typeof(data.Weight) == "number" and math.floor(data.Weight) or 1
+			local weightTag = w > 1 and ("  (" .. tostring(w) .. " sp)") or ""
+			local valText = (isCrit and ("CRIT! +$" .. tostring(data.Value)) or ("+$" .. tostring(data.Value))) .. weightTag
 			popup(
 				fxPos + Vector3.new(0, 1.5, 0),
 				valText,
@@ -504,7 +506,9 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 		if now - lastFullPopup >= 0.6 then
 			lastFullPopup = now
 			play2D(Config.Sounds.Hit, 0.65, 0.55)
-			popup(fxPos + Vector3.new(0, 1.8, 0), "BACKPACK FULL!", Color3.fromRGB(255, 85, 85), 1.25)
+			local w = typeof(data.Weight) == "number" and math.floor(data.Weight) or 1
+			local msg = w > 1 and ("BACKPACK FULL! (Needs " .. tostring(w) .. " sp)") or "BACKPACK FULL!"
+			popup(fxPos + Vector3.new(0, 1.8, 0), msg, Color3.fromRGB(255, 85, 85), 1.25)
 			player:SetAttribute("BackpackFullPing", now)
 		end
 	end

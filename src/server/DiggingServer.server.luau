@@ -625,14 +625,18 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		return
 	end
 
-	-- Enforce Backpack capacity limit before damaging blocks
+	-- Enforce Backpack capacity limit using logical Block Weight (scales by depth & island)
 	local bpTier = Config.GetBackpack(getBackpackLevel(player))
 	local currentItems = getBackpackItems(player)
-	if currentItems >= bpTier.Capacity then
+	local blockWorldAttr = block:GetAttribute("WorldId")
+	local blockWorldId = typeof(blockWorldAttr) == "number" and math.floor(blockWorldAttr) or 1
+	local blockWeight = Config.GetBlockWeight(blockWorldId, layer.Index)
+	if currentItems >= bpTier.Capacity or (currentItems > 0 and currentItems + blockWeight > bpTier.Capacity) then
 		DigFeedback:FireClient(player, "BackpackFull", {
 			Position = block.Position,
 			Items = currentItems,
 			Capacity = bpTier.Capacity,
+			Weight = blockWeight,
 		})
 		return
 	end
@@ -664,7 +668,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		if backpackStat then
 			backpackStat.Value += blockVal
 		end
-		player:SetAttribute("BackpackItems", currentItems + 1)
+		player:SetAttribute("BackpackItems", math.min(bpTier.Capacity, currentItems + blockWeight))
 		GameHooksEvent:Fire(player, "DigBlocks", 1)
 
 		if result.IsLucky then
@@ -697,6 +701,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				Position = result.Position,
 				Color = result.Color,
 				Value = blockVal,
+				Weight = blockWeight,
 				LayerIndex = result.LayerIndex,
 				LayerName = result.LayerName,
 				IsCrit = isCrit,

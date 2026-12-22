@@ -1559,6 +1559,17 @@ local function hasWorldUnlockedClient(worldId: number): boolean
 	return false
 end
 
+local function formatSpace(n: number): string
+	local v = math.max(0, math.floor(n))
+	if v >= 1000000 then
+		return string.format("%.1fM", v / 1000000)
+	elseif v >= 10000 then
+		return string.format("%.1fK", v / 1000)
+	end
+	local str = tostring(v)
+	return str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+end
+
 local function refreshBackpackDisplay(shouldPop: boolean)
 	local bpLevel = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
 	local bpTier = Config.GetBackpack(bpLevel)
@@ -1566,7 +1577,7 @@ local function refreshBackpackDisplay(shouldPop: boolean)
 	local items = typeof(itemsAttr) == "number" and math.max(0, math.floor(itemsAttr)) or 0
 	local cap = bpTier.Capacity
 
-	bpCapLabel.Text = string.format("%d / %d", items, cap)
+	bpCapLabel.Text = string.format("%s / %s", formatSpace(items), formatSpace(cap))
 	backpackValueLabel.Text = formatCash(currentBackpack)
 
 	isBackpackFull = items >= cap

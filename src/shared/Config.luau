@@ -53,6 +53,7 @@ export type MineLayer = {
 	Name: string,
 	HP: number,
 	Value: number,
+	Weight: number, -- Base backpack space weight on Island 1
 	Color: Color3,
 	Material: Enum.Material,
 }
@@ -240,17 +241,33 @@ Config.BoostItems = {
 -- 10 Deep Mine Layers (50 Rows Deep — Varied Ores & Tough Gold/Rare Layers)
 ----------------------------------------------------------------------
 Config.Layers = {
-	{ Index = 1, Name = "Dirt", HP = 2, Value = 2, Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Ground },
-	{ Index = 2, Name = "Copper", HP = 6, Value = 8, Color = Color3.fromRGB(200, 110, 60), Material = Enum.Material.CorrodedMetal },
-	{ Index = 3, Name = "Silver", HP = 18, Value = 25, Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal },
-	{ Index = 4, Name = "Gold", HP = 120, Value = 85, Color = Color3.fromRGB(255, 195, 35), Material = Enum.Material.Foil },
-	{ Index = 5, Name = "Diamond", HP = 175, Value = 230, Color = Color3.fromRGB(90, 230, 255), Material = Enum.Material.Ice },
-	{ Index = 6, Name = "Emerald", HP = 280, Value = 520, Color = Color3.fromRGB(55, 220, 115), Material = Enum.Material.Glass },
-	{ Index = 7, Name = "Ruby", HP = 450, Value = 1150, Color = Color3.fromRGB(235, 45, 75), Material = Enum.Material.Glass },
-	{ Index = 8, Name = "Obsidian", HP = 780, Value = 2500, Color = Color3.fromRGB(72, 42, 115), Material = Enum.Material.Basalt },
-	{ Index = 9, Name = "Mythril", HP = 1400, Value = 5400, Color = Color3.fromRGB(115, 165, 255), Material = Enum.Material.Neon },
-	{ Index = 10, Name = "Omega Core", HP = 2600, Value = 12000, Color = Color3.fromRGB(255, 65, 215), Material = Enum.Material.Neon },
+	{ Index = 1, Name = "Dirt", HP = 2, Value = 2, Weight = 1, Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Ground },
+	{ Index = 2, Name = "Copper", HP = 6, Value = 8, Weight = 2, Color = Color3.fromRGB(200, 110, 60), Material = Enum.Material.CorrodedMetal },
+	{ Index = 3, Name = "Silver", HP = 18, Value = 25, Weight = 3, Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal },
+	{ Index = 4, Name = "Gold", HP = 120, Value = 85, Weight = 5, Color = Color3.fromRGB(255, 195, 35), Material = Enum.Material.Foil },
+	{ Index = 5, Name = "Diamond", HP = 175, Value = 230, Weight = 8, Color = Color3.fromRGB(90, 230, 255), Material = Enum.Material.Ice },
+	{ Index = 6, Name = "Emerald", HP = 280, Value = 520, Weight = 12, Color = Color3.fromRGB(55, 220, 115), Material = Enum.Material.Glass },
+	{ Index = 7, Name = "Ruby", HP = 450, Value = 1150, Weight = 18, Color = Color3.fromRGB(235, 45, 75), Material = Enum.Material.Glass },
+	{ Index = 8, Name = "Obsidian", HP = 780, Value = 2500, Weight = 26, Color = Color3.fromRGB(72, 42, 115), Material = Enum.Material.Basalt },
+	{ Index = 9, Name = "Mythril", HP = 1400, Value = 5400, Weight = 38, Color = Color3.fromRGB(115, 165, 255), Material = Enum.Material.Neon },
+	{ Index = 10, Name = "Omega Core", HP = 2600, Value = 12000, Weight = 55, Color = Color3.fromRGB(255, 65, 215), Material = Enum.Material.Neon },
 } :: { MineLayer }
+
+-- Smooth Backpack Space Weight multiplier across Islands 1..40
+function Config.GetIslandWeightMult(worldId: number): number
+	local w = math.clamp(math.floor(worldId), 1, 40)
+	if w == 1 then
+		return 1
+	end
+	return math.pow(1.22, w - 1)
+end
+
+-- Logical Backpack Space Weight for a block given its Island (1..40) and Depth Layer (1..10)
+function Config.GetBlockWeight(worldId: number, layerIndex: number): number
+	local idx = math.clamp(math.floor(layerIndex), 1, #Config.Layers)
+	local baseWeight = Config.Layers[idx].Weight
+	return math.max(1, math.round(baseWeight * Config.GetIslandWeightMult(worldId)))
+end
 
 ----------------------------------------------------------------------
 -- 20 Distinct Large Enclosed Islands (Cash-Only Unlocks — NO Rebirth Required!)
