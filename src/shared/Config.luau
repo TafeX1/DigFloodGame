@@ -483,6 +483,8 @@ Config.SpecialEvents = {
 	MegaFrenzy = { Key = "MegaFrenzy", Title = "MEGA DIG FRENZY!", Subtitle = "1.5x Dig Speed + Longer Round + Lucky Blocks!", WaterColor = Color3.fromRGB(165, 65, 255), ValueMult = 1.25, DigSpeedMult = 1.5, RiseSpeedMult = 0.9, DigDuration = 75, LuckyChance = 0.075 },
 } :: { [string]: SpecialEventDef }
 
+Config.SpecialEventCycle = { "GoldRush", "LavaSurge", "MegaFrenzy" }
+
 ----------------------------------------------------------------------
 -- 10 Shovel Skins & 10 Jetpack Skins
 ----------------------------------------------------------------------

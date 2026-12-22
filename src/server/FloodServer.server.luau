@@ -334,10 +334,11 @@ local function runDrainAndReset(nextLuckyChance: number)
 end
 
 local function pickEventForRound(roundNum: number): Config.SpecialEventDef
-	if roundNum % 2 == 0 then
-		local cycleIdx = ((math.floor(roundNum / 2) - 1) % #Config.SpecialEventCycle) + 1
-		local key = Config.SpecialEventCycle[cycleIdx]
-		return Config.GetSpecialEvent(key)
+	local cycle = Config.SpecialEventCycle
+	if roundNum % 2 == 0 and typeof(cycle) == "table" and #cycle > 0 then
+		local cycleIdx = ((math.floor(roundNum / 2) - 1) % #cycle) + 1
+		local key = cycle[cycleIdx]
+		return Config.GetSpecialEvent(typeof(key) == "string" and key or "Normal")
 	end
 	return Config.SpecialEvents.Normal
 end

@@ -1150,8 +1150,18 @@ previewActionBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
+local currentCash = 0
+
+local function getAttrLevel(attr: string, maxVal: number): number
+	local lvl = player:GetAttribute(attr)
+	if typeof(lvl) ~= "number" then
+		return 1
+	end
+	return math.clamp(math.floor(lvl), 1, maxVal)
+end
+
 local function showPreviewForTab(tabName: string, index: number)
-	if tabName == "Shovels" then
+	if tabName == "Shovels" and typeof(Config.Shovels) == "table" and #Config.Shovels > 0 then
 		local idx = math.clamp(index, 1, #Config.Shovels)
 		previewBrowseIndex = idx
 		local s = Config.Shovels[idx]
@@ -1184,7 +1194,7 @@ local function showPreviewForTab(tabName: string, index: number)
 				BuyItem:FireServer("Shovel", idx)
 			end
 		end
-	elseif tabName == "Backpacks" then
+	elseif tabName == "Backpacks" and typeof(Config.Backpacks) == "table" and #Config.Backpacks > 0 then
 		local idx = math.clamp(index, 1, #Config.Backpacks)
 		previewBrowseIndex = idx
 		local bp = Config.Backpacks[idx]
@@ -1215,7 +1225,7 @@ local function showPreviewForTab(tabName: string, index: number)
 				BuyItem:FireServer("Backpack", idx)
 			end
 		end
-	elseif tabName == "Jetpacks" then
+	elseif tabName == "Jetpacks" and typeof(Config.Jetpacks) == "table" and #Config.Jetpacks > 0 then
 		local idx = math.clamp(index, 1, #Config.Jetpacks)
 		previewBrowseIndex = idx
 		local jp = Config.Jetpacks[idx]
@@ -1375,14 +1385,6 @@ type BoostRowUI = {
 local allShopRows: { ShopRowUI } = {}
 local allSkinRows: { SkinRowUI } = {}
 local allBoostRows: { BoostRowUI } = {}
-
-local function getAttrLevel(attr: string, maxVal: number): number
-	local lvl = player:GetAttribute(attr)
-	if typeof(lvl) ~= "number" then
-		return 1
-	end
-	return math.clamp(math.floor(lvl), 1, maxVal)
-end
 
 local function addTierRow(
 	parent: Instance,
@@ -1799,7 +1801,6 @@ end
 ----------------------------------------------------------------------
 -- State Syncing
 ----------------------------------------------------------------------
-local currentCash = 0
 local currentBackpack = 0
 local currentRebirths = 0
 local isBackpackFull = false
@@ -1971,9 +1972,9 @@ local function selectTab(tabName: string, focusWorldId: number?)
 		local initIdx = 1
 		if tabName == "Shovels" then
 			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp((focusWorldId - 1) * 2 + 1, 1, #Config.Shovels) else getAttrLevel("EquippedShovelLevel", #Config.Shovels)
-		elseif tabName == "Backpacks" then
+		elseif tabName == "Backpacks" and typeof(Config.Backpacks) == "table" and #Config.Backpacks > 0 then
 			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp(focusWorldId, 1, #Config.Backpacks) else getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
-		elseif tabName == "Jetpacks" then
+		elseif tabName == "Jetpacks" and typeof(Config.Jetpacks) == "table" and #Config.Jetpacks > 0 then
 			initIdx = getAttrLevel("JetpackLevel", #Config.Jetpacks)
 		end
 		showPreviewForTab(tabName, initIdx)
