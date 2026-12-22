@@ -165,6 +165,25 @@ local function addTempBoost(player: Player, seconds: number)
 	player:SetAttribute("TempBoostEnd", base + seconds)
 end
 
+-- Custom 3D AI Mesh Folder Structure (drop Meshy/Tripo .fbx/.glb Models here with zero code changes!)
+local customModelsFolder = ReplicatedStorage:FindFirstChild("CustomModels")
+if not customModelsFolder then
+	customModelsFolder = Instance.new("Folder")
+	customModelsFolder.Name = "CustomModels"
+	customModelsFolder.Parent = ReplicatedStorage
+end
+local customShovelsFolder = customModelsFolder:FindFirstChild("Shovels")
+if not customShovelsFolder then
+	customShovelsFolder = Instance.new("Folder")
+	customShovelsFolder.Name = "Shovels"
+	customShovelsFolder.Parent = customModelsFolder
+end
+if not customModelsFolder:FindFirstChild("Pets") then
+	local pf = Instance.new("Folder")
+	pf.Name = "Pets"
+	pf.Parent = customModelsFolder
+end
+
 local function applyWalkSpeed(player: Player, humanoid: Humanoid?)
 	local hum = humanoid
 	if not hum and player.Character then
@@ -174,7 +193,14 @@ local function applyWalkSpeed(player: Player, humanoid: Humanoid?)
 		local baseSpeed = Config.GetSpeedBoots(getSpeedLevel(player)).WalkSpeed
 		local petBonusAttr = player:GetAttribute("PetSpeedBonus")
 		local petBonus = typeof(petBonusAttr) == "number" and petBonusAttr or 0
-		hum.WalkSpeed = baseSpeed * (1 + math.clamp(petBonus, 0, Config.PetUpgrades.MaxTotalSpeedBonus))
+		local inRace = player:GetAttribute("InRace") == true
+		if inRace then
+			local racePetBonus = math.clamp(petBonus, 0, Config.PetUpgrades.MaxRaceSpeedBonus)
+			local stripBoost = player:GetAttribute("RaceStripBoost") == true and Config.Race.SpeedStripBoost or 0
+			hum.WalkSpeed = (baseSpeed + Config.Race.BaseRaceSpeedBonus) * (1 + racePetBonus) + stripBoost
+		else
+			hum.WalkSpeed = baseSpeed * (1 + math.clamp(petBonus, 0, Config.PetUpgrades.MaxTotalSpeedBonus))
+		end
 	end
 end
 
@@ -240,6 +266,40 @@ local function buildShovelTool(level: number, skinId: string): Tool
 	local shovel = Config.GetShovel(level)
 	local skin = Config.GetShovelSkin(skinId)
 	local useSkin = skin.Id ~= "Classic"
+
+	-- Check ReplicatedStorage.CustomModels.Shovels first for drop-in Meshy/Tripo 3D assets!
+	local customAsset = customShovelsFolder:FindFirstChild(shovel.Name) or customShovelsFolder:FindFirstChild("Shovel_" .. tostring(shovel.Level))
+	if customAsset then
+		if customAsset:IsA("Tool") then
+			local clone = customAsset:Clone()
+			clone.Name = TOOL_NAME
+			clone.ToolTip = shovel.Name
+			clone.CanBeDropped = false
+			clone:SetAttribute("ShovelLevel", shovel.Level)
+			clone:SetAttribute("ShovelName", shovel.Name)
+			clone:SetAttribute("ShovelSkin", skin.Id)
+			return clone
+		elseif customAsset:IsA("BasePart") or customAsset:IsA("Model") then
+			local tool = Instance.new("Tool")
+			tool.Name = TOOL_NAME
+			tool.ToolTip = shovel.Name
+			tool.CanBeDropped = false
+			tool.RequiresHandle = true
+			tool:SetAttribute("ShovelLevel", shovel.Level)
+			tool:SetAttribute("ShovelName", shovel.Name)
+			tool:SetAttribute("ShovelSkin", skin.Id)
+			local clone = customAsset:Clone()
+			clone.Parent = tool
+			local handlePart = clone:IsA("BasePart") and clone or clone:FindFirstChild("Handle") or clone:FindFirstChildWhichIsA("BasePart", true)
+			if handlePart and handlePart:IsA("BasePart") then
+				handlePart.Name = "Handle"
+				handlePart.CanCollide = false
+				handlePart.Massless = true
+				handlePart.Parent = tool
+			end
+			return tool
+		end
+	end
 
 	local tool = Instance.new("Tool")
 	tool.Name = TOOL_NAME
@@ -561,6 +621,12 @@ local function onPlayerAdded(player: Player)
 	player:GetAttributeChangedSignal("PetSpeedBonus"):Connect(function()
 		applyWalkSpeed(player, nil)
 	end)
+	player:GetAttributeChangedSignal("InRace"):Connect(function()
+		applyWalkSpeed(player, nil)
+	end)
+	player:GetAttributeChangedSignal("RaceStripBoost"):Connect(function()
+		applyWalkSpeed(player, nil)
+	end)
 
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
@@ -652,8 +718,15 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		return
 	end
 
-	local isCrit = math.random() < (DIG.CritChance or 0.14)
-	local dealDamage = isCrit and (shovel.Damage * (DIG.CritMultiplier or 2)) or shovel.Damage
+	-- Apply Rebirth Damage Bonus (+35% per Rebirth) & Crit Mastery Perk (+5% Crit per level)
+	local rebStat = getStat(player, "Rebirths")
+	local rebDmgMult = 1 + (rebStat and rebStat.Value or 0) * Config.Rebirth.DamagePerRebirth
+	local critPerkAttr = player:GetAttribute("Perk_CritChance")
+	local critPerk = typeof(critPerkAttr) == "number" and math.max(0, math.floor(critPerkAttr)) or 0
+	local totalCritChance = math.min(0.65, (DIG.CritChance or 0.14) + critPerk * 0.05)
+	local isCrit = math.random() < totalCritChance
+	local baseDamage = math.max(1, math.round(shovel.Damage * rebDmgMult))
+	local dealDamage = isCrit and (baseDamage * (DIG.CritMultiplier or 2)) or baseDamage
 
 	local result = MineManager.DamageBlock(block, dealDamage)
 	if not result then
@@ -768,8 +841,20 @@ local function hookSellZone(sellZone: BasePart)
 	end)
 end
 
-for _, sz in MineManager.GetSellZones() do
-	hookSellZone(sz)
+local hookedSellZones: { [BasePart]: boolean } = {}
+local function hookAllSellZones()
+	for _, sz in MineManager.GetSellZones() do
+		if not hookedSellZones[sz] then
+			hookedSellZones[sz] = true
+			hookSellZone(sz)
+		end
+	end
+end
+
+hookAllSellZones()
+local worldBuiltEv = ServerStorage:FindFirstChild("WorldBuilt")
+if worldBuiltEv and worldBuiltEv:IsA("BindableEvent") then
+	worldBuiltEv.Event:Connect(hookAllSellZones)
 end
 
 ----------------------------------------------------------------------

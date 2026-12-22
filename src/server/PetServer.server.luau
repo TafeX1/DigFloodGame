@@ -96,25 +96,38 @@ local function rollEggPet(egg: Config.EggDef): string
 end
 
 ----------------------------------------------------------------------
--- Egg Pedestal Pads -> Step-Off Pad Tracking (no auto-reopen while standing on pad!)
+-- Egg Pedestal Pads -> Step-Off Pad Tracking (supports on-demand 40 islands!)
 ----------------------------------------------------------------------
-for eggId, pad in eggZones do
-	pad.Touched:Connect(function(hit: BasePart)
-		local char = hit:FindFirstAncestorOfClass("Model")
-		local player = char and Players:GetPlayerFromCharacter(char)
-		if not player then
-			return
+local hookedEggPads: { [BasePart]: boolean } = {}
+
+local function hookAllEggPads()
+	for eggId, pad in MineManager.GetEggZones() do
+		if not hookedEggPads[pad] then
+			hookedEggPads[pad] = true
+			pad.Touched:Connect(function(hit: BasePart)
+				local char = hit:FindFirstAncestorOfClass("Model")
+				local player = char and Players:GetPlayerFromCharacter(char)
+				if not player then
+					return
+				end
+				local hum = char:FindFirstChildOfClass("Humanoid")
+				if not hum or hum.Health <= 0 then
+					return
+				end
+				if standingEggPad[player] == pad then
+					return
+				end
+				standingEggPad[player] = pad
+				EggPrompt:FireClient(player, true, eggId, pad.Position)
+			end)
 		end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 then
-			return
-		end
-		if standingEggPad[player] == pad then
-			return
-		end
-		standingEggPad[player] = pad
-		EggPrompt:FireClient(player, true, eggId, pad.Position)
-	end)
+	end
+end
+
+hookAllEggPads()
+local worldBuiltEv = ServerStorage:FindFirstChild("WorldBuilt")
+if worldBuiltEv and worldBuiltEv:IsA("BindableEvent") then
+	worldBuiltEv.Event:Connect(hookAllEggPads)
 end
 
 task.spawn(function()

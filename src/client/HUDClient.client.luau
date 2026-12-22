@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Debris = game:GetService("Debris")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -29,6 +30,7 @@ local ShopPrompt = remotes:WaitForChild(Config.Remotes.ShopPrompt) :: RemoteEven
 local RebirthRequest = remotes:WaitForChild(Config.Remotes.RebirthRequest) :: RemoteEvent
 local RebirthFeedback = remotes:WaitForChild(Config.Remotes.RebirthFeedback) :: RemoteEvent
 local RebirthPrompt = remotes:WaitForChild(Config.Remotes.RebirthPrompt) :: RemoteEvent
+local BuyRebirthPerk = remotes:WaitForChild(Config.Remotes.BuyRebirthPerk) :: RemoteEvent
 local WorldPrompt = remotes:WaitForChild(Config.Remotes.WorldPrompt) :: RemoteEvent
 local WorldTravel = remotes:WaitForChild(Config.Remotes.WorldTravel) :: RemoteEvent
 local PortalFeedback = remotes:WaitForChild(Config.Remotes.PortalFeedback) :: RemoteEvent
@@ -751,11 +753,12 @@ local function addSectionHeader(parent: Instance, order: number, text: string, c
 end
 
 ----------------------------------------------------------------------
--- 3. Physical 6-Tab Shop Modal (Shovels | Packs | Jetpacks | Upgrades | Skins | Boosts)
---    with Live 3D ViewportFrame Showcase & Purchase Celebration
+-- 3. Full-Screen Animated Shop Showcase Overlay
+--    (Shovels | Packs | Jetpacks | Upgrades | Skins | Boosts)
 ----------------------------------------------------------------------
 local shopBackdrop, shopModal, shopModalScale, shopModalStroke, shopCloseBtn =
-	makeModalShell("ShopModal", "ISLAND SHOP", COLOR_CYAN, 820, 560)
+	makeModalShell("ShopModal", "ISLAND SHOP SHOWCASE", COLOR_CYAN, 1120, 660)
+shopModal.Size = UDim2.new(0.94, 0, 0.88, 0)
 
 local shopCashLbl = Instance.new("TextLabel")
 shopCashLbl.BackgroundTransparency = 1
@@ -830,43 +833,43 @@ shopStatusLabel.TextColor3 = COLOR_MUTED
 shopStatusLabel.ZIndex = 12
 shopStatusLabel.Parent = shopModal
 
--- Live 3D Preview Showcase Panel (visible on Shovels, Jetpacks, Skins tabs)
+-- Large Live 3D Showcase Stage (center-right stage for Shovels, Packs, Jetpacks & Skins)
 local previewPanel = Instance.new("Frame")
 previewPanel.Name = "Preview3DPanel"
 previewPanel.AnchorPoint = Vector2.new(1, 0)
 previewPanel.Position = UDim2.new(1, -16, 0, 96)
-previewPanel.Size = UDim2.new(0, 232, 1, -134)
+previewPanel.Size = UDim2.new(0, 380, 1, -134)
 previewPanel.BackgroundColor3 = BG_CARD
 previewPanel.BorderSizePixel = 0
 previewPanel.Visible = false
 previewPanel.ZIndex = 12
 previewPanel.Parent = shopModal
-addCorner(previewPanel, 14)
-local previewStroke = addStroke(previewPanel, COLOR_CYAN, 1.8, 0.25)
+addCorner(previewPanel, 16)
+local previewStroke = addStroke(previewPanel, COLOR_CYAN, 2.2, 0.2)
 
 local previewHeader = Instance.new("TextLabel")
 previewHeader.BackgroundTransparency = 1
-previewHeader.Position = UDim2.fromOffset(10, 8)
-previewHeader.Size = UDim2.new(1, -20, 0, 18)
+previewHeader.Position = UDim2.fromOffset(12, 8)
+previewHeader.Size = UDim2.new(1, -24, 0, 18)
 previewHeader.Font = Enum.Font.GothamBold
-previewHeader.Text = "LIVE 3D PREVIEW"
+previewHeader.Text = "LIVE 3D SHOWCASE  (Use < / > or Arrow Keys)"
 previewHeader.TextSize = 11
 previewHeader.TextColor3 = COLOR_MUTED
 previewHeader.ZIndex = 13
 previewHeader.Parent = previewPanel
 
 local viewport = Instance.new("ViewportFrame")
-viewport.Position = UDim2.fromOffset(10, 28)
-viewport.Size = UDim2.new(1, -20, 0, 210)
+viewport.Position = UDim2.fromOffset(14, 30)
+viewport.Size = UDim2.new(1, -28, 1, -198)
 viewport.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 viewport.BorderSizePixel = 0
-viewport.Ambient = Color3.fromRGB(160, 175, 205)
+viewport.Ambient = Color3.fromRGB(165, 180, 210)
 viewport.LightColor = Color3.fromRGB(255, 250, 240)
 viewport.LightDirection = Vector3.new(-1, -1, -1)
 viewport.ZIndex = 13
 viewport.Parent = previewPanel
-addCorner(viewport, 12)
-addStroke(viewport, STROKE_SUBTLE, 1.2, 0.4)
+addCorner(viewport, 14)
+addStroke(viewport, STROKE_SUBTLE, 1.4, 0.35)
 
 local previewWorld = Instance.new("WorldModel")
 previewWorld.Parent = viewport
@@ -879,8 +882,9 @@ viewport.CurrentCamera = previewCam
 
 local previewNameLbl = Instance.new("TextLabel")
 previewNameLbl.BackgroundTransparency = 1
-previewNameLbl.Position = UDim2.fromOffset(10, 244)
-previewNameLbl.Size = UDim2.new(1, -20, 0, 26)
+previewNameLbl.AnchorPoint = Vector2.new(0, 1)
+previewNameLbl.Position = UDim2.new(0, 14, 1, -124)
+previewNameLbl.Size = UDim2.new(1, -28, 0, 30)
 previewNameLbl.Font = Enum.Font.FredokaOne
 previewNameLbl.Text = "Wood Shovel"
 previewNameLbl.TextScaled = true
@@ -890,20 +894,35 @@ previewNameLbl.Parent = previewPanel
 
 local previewStatsLbl = Instance.new("TextLabel")
 previewStatsLbl.BackgroundTransparency = 1
-previewStatsLbl.Position = UDim2.fromOffset(10, 272)
-previewStatsLbl.Size = UDim2.new(1, -20, 0, 44)
+previewStatsLbl.AnchorPoint = Vector2.new(0, 1)
+previewStatsLbl.Position = UDim2.new(0, 14, 1, -80)
+previewStatsLbl.Size = UDim2.new(1, -28, 0, 42)
 previewStatsLbl.Font = Enum.Font.GothamBold
-previewStatsLbl.Text = "DMG: 1 • Unlocks: Dirt"
+previewStatsLbl.Text = "DMG: 1 • Unlocks: Soil"
 previewStatsLbl.TextWrapped = true
-previewStatsLbl.TextSize = 12
+previewStatsLbl.TextSize = 13
 previewStatsLbl.TextColor3 = COLOR_CYAN
 previewStatsLbl.ZIndex = 13
 previewStatsLbl.Parent = previewPanel
 
+local previewActionBtn = Instance.new("TextButton")
+previewActionBtn.AnchorPoint = Vector2.new(0.5, 1)
+previewActionBtn.Position = UDim2.new(0.5, 0, 1, -46)
+previewActionBtn.Size = UDim2.new(1, -28, 0, 38)
+previewActionBtn.BackgroundColor3 = COLOR_GREEN
+previewActionBtn.BorderSizePixel = 0
+previewActionBtn.Font = Enum.Font.FredokaOne
+previewActionBtn.Text = "EQUIPPED"
+previewActionBtn.TextSize = 17
+previewActionBtn.TextColor3 = Color3.new(1, 1, 1)
+previewActionBtn.ZIndex = 14
+previewActionBtn.Parent = previewPanel
+addCorner(previewActionBtn, 10)
+
 local previewNavRow = Instance.new("Frame")
 previewNavRow.AnchorPoint = Vector2.new(0.5, 1)
-previewNavRow.Position = UDim2.new(0.5, 0, 1, -12)
-previewNavRow.Size = UDim2.new(1, -20, 0, 34)
+previewNavRow.Position = UDim2.new(0.5, 0, 1, -10)
+previewNavRow.Size = UDim2.new(1, -28, 0, 30)
 previewNavRow.BackgroundTransparency = 1
 previewNavRow.ZIndex = 13
 previewNavRow.Parent = previewPanel
@@ -913,7 +932,7 @@ prevItemBtn.Size = UDim2.new(0.48, 0, 1, 0)
 prevItemBtn.BackgroundColor3 = Color3.fromRGB(40, 48, 68)
 prevItemBtn.BorderSizePixel = 0
 prevItemBtn.Font = Enum.Font.FredokaOne
-prevItemBtn.Text = "< PREV"
+prevItemBtn.Text = "◀  PREV"
 prevItemBtn.TextSize = 14
 prevItemBtn.TextColor3 = COLOR_TEXT
 prevItemBtn.ZIndex = 14
@@ -927,7 +946,7 @@ nextItemBtn.Size = UDim2.new(0.48, 0, 1, 0)
 nextItemBtn.BackgroundColor3 = Color3.fromRGB(40, 48, 68)
 nextItemBtn.BorderSizePixel = 0
 nextItemBtn.Font = Enum.Font.FredokaOne
-nextItemBtn.Text = "NEXT >"
+nextItemBtn.Text = "NEXT  ▶"
 nextItemBtn.TextSize = 14
 nextItemBtn.TextColor3 = COLOR_TEXT
 nextItemBtn.ZIndex = 14
@@ -1062,6 +1081,26 @@ local function buildJetpackPreview(frameColor: Color3, flameColor: Color3, coreC
 	previewCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.3, 6.2), Vector3.new(0, 0, 0))
 end
 
+local function buildBackpackPreview(packColor: Color3, level: number)
+	clearPreviewModel()
+	local m = Instance.new("Model")
+	local body = makePrevPart(m, Vector3.new(2.2, 2.5, 1.3), CFrame.new(0, 0, 0), packColor, level >= 5 and Enum.Material.Neon or Enum.Material.SmoothPlastic, nil)
+	makePrevPart(m, Vector3.new(2.35, 0.55, 1.45), CFrame.new(0, 1.05, 0), packColor:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Metal, nil)
+	makePrevPart(m, Vector3.new(1.5, 1.1, 0.35), CFrame.new(0, -0.35, 0.72), Color3.fromRGB(36, 42, 58), Enum.Material.Metal, nil)
+	makePrevPart(m, Vector3.new(0.45, 0.45, 0.42), CFrame.new(0, 0.25, 0.75), Color3.fromRGB(255, 220, 65), Enum.Material.Neon, nil)
+	m.PrimaryPart = body
+	m.Parent = previewWorld
+	previewModel = m
+	previewCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.3, 6.2), Vector3.new(0, 0, 0))
+end
+
+local previewActionCallback: (() -> ())? = nil
+previewActionBtn.MouseButton1Click:Connect(function()
+	if previewActionCallback then
+		previewActionCallback()
+	end
+end)
+
 local function showPreviewForTab(tabName: string, index: number)
 	if tabName == "Shovels" then
 		local idx = math.clamp(index, 1, #Config.Shovels)
@@ -1069,10 +1108,64 @@ local function showPreviewForTab(tabName: string, index: number)
 		local s = Config.Shovels[idx]
 		local layer = Config.Layers[s.UnlocksLayer]
 		local unlocks = s.UnlocksLayer >= #Config.Layers and "All 10 Layers" or (layer and layer.Name or "All")
-		previewNameLbl.Text = s.Name
-		previewStatsLbl.Text = string.format("DMG: %d  •  %s\nPrice: %s", s.Damage, unlocks, s.Price == 0 and "FREE" or formatCash(s.Price))
+		previewNameLbl.Text = string.format("[W%d] %s", s.WorldId, s.Name)
+		previewStatsLbl.Text = string.format("DMG: %d  •  Unlocks: %s\nPrice: %s", s.Damage, unlocks, s.Price == 0 and "FREE" or formatCash(s.Price))
 		previewStroke.Color = s.Color
 		buildShovelPreview(s.Level, s.Color, s.Color:Lerp(Color3.new(1, 1, 1), 0.35), s.Level >= 4 and Enum.Material.Neon or Enum.Material.Metal, s.Level >= 4)
+
+		local owned = getAttrLevel("OwnedShovelLevel", #Config.Shovels)
+		local eq = getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+		if idx == eq then
+			previewActionBtn.Text = "EQUIPPED"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+		elseif idx <= owned then
+			previewActionBtn.Text = "EQUIP"
+			previewActionBtn.BackgroundColor3 = COLOR_CYAN
+		elseif idx == owned + 1 then
+			previewActionBtn.Text = "BUY " .. formatCash(s.Price)
+			previewActionBtn.BackgroundColor3 = currentCash >= s.Price and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+		else
+			previewActionBtn.Text = "LOCKED (Buy Prev)"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
+		end
+		previewActionCallback = function()
+			if idx <= getAttrLevel("OwnedShovelLevel", #Config.Shovels) then
+				EquipTier:FireServer("Shovel", idx)
+			else
+				BuyItem:FireServer("Shovel", idx)
+			end
+		end
+	elseif tabName == "Backpacks" then
+		local idx = math.clamp(index, 1, #Config.Backpacks)
+		previewBrowseIndex = idx
+		local bp = Config.Backpacks[idx]
+		previewNameLbl.Text = string.format("[W%d] %s", bp.WorldId, bp.Name)
+		previewStatsLbl.Text = string.format("Capacity: %d Space\nPrice: %s", bp.Capacity, bp.Price == 0 and "FREE" or formatCash(bp.Price))
+		previewStroke.Color = bp.Color
+		buildBackpackPreview(bp.Color, bp.Level)
+
+		local owned = getAttrLevel("OwnedBackpackLevel", #Config.Backpacks)
+		local eq = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
+		if idx == eq then
+			previewActionBtn.Text = "EQUIPPED"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+		elseif idx <= owned then
+			previewActionBtn.Text = "EQUIP"
+			previewActionBtn.BackgroundColor3 = COLOR_CYAN
+		elseif idx == owned + 1 then
+			previewActionBtn.Text = "BUY " .. formatCash(bp.Price)
+			previewActionBtn.BackgroundColor3 = currentCash >= bp.Price and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+		else
+			previewActionBtn.Text = "LOCKED (Buy Prev)"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
+		end
+		previewActionCallback = function()
+			if idx <= getAttrLevel("OwnedBackpackLevel", #Config.Backpacks) then
+				EquipTier:FireServer("Backpack", idx)
+			else
+				BuyItem:FireServer("Backpack", idx)
+			end
+		end
 	elseif tabName == "Jetpacks" then
 		local idx = math.clamp(index, 1, #Config.Jetpacks)
 		previewBrowseIndex = idx
@@ -1081,6 +1174,21 @@ local function showPreviewForTab(tabName: string, index: number)
 		previewStatsLbl.Text = string.format("%s\nPrice: %s", jp.Description, jp.Price == 0 and "FREE" or formatCash(jp.Price))
 		previewStroke.Color = jp.FlameColor
 		buildJetpackPreview(jp.FrameColor, jp.FlameColor, jp.CoreColor)
+
+		local owned = getAttrLevel("JetpackLevel", #Config.Jetpacks)
+		if idx <= owned then
+			previewActionBtn.Text = idx == owned and "EQUIPPED" or "OWNED"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+		elseif idx == owned + 1 then
+			previewActionBtn.Text = "BUY " .. formatCash(jp.Price)
+			previewActionBtn.BackgroundColor3 = currentCash >= jp.Price and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+		else
+			previewActionBtn.Text = "LOCKED (Buy Prev)"
+			previewActionBtn.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
+		end
+		previewActionCallback = function()
+			BuyItem:FireServer("Jetpack", idx)
+		end
 	elseif tabName == "Skins" then
 		local total = #Config.ShovelSkins + #Config.JetpackSkins
 		local idx = math.clamp(index, 1, total)
@@ -1091,32 +1199,59 @@ local function showPreviewForTab(tabName: string, index: number)
 			previewStatsLbl.Text = sk.Price == 0 and "Default Shovel Skin" or ("Cost: " .. formatCash(sk.Price))
 			previewStroke.Color = sk.PrimaryColor
 			buildShovelPreview(5, sk.PrimaryColor, sk.AccentColor, sk.Material, sk.NeonAccent)
+			previewActionBtn.Text = "BUY / EQUIP SKIN"
+			previewActionBtn.BackgroundColor3 = COLOR_PINK
+			previewActionCallback = function()
+				SkinAction:FireServer("ShovelSkin", sk.Id)
+			end
 		else
 			local sk = Config.JetpackSkins[idx - #Config.ShovelSkins]
 			previewNameLbl.Text = sk.Name .. " (Jetpack)"
 			previewStatsLbl.Text = sk.Price == 0 and "Default Jetpack Flames" or ("Cost: " .. formatCash(sk.Price))
 			previewStroke.Color = sk.FlameColor
 			buildJetpackPreview(Color3.fromRGB(45, 52, 72), sk.FlameColor, sk.CoreColor)
+			previewActionBtn.Text = "BUY / EQUIP SKIN"
+			previewActionBtn.BackgroundColor3 = COLOR_ORANGE
+			previewActionCallback = function()
+				SkinAction:FireServer("JetpackSkin", sk.Id)
+			end
 		end
 	end
 end
 
-prevItemBtn.MouseButton1Click:Connect(function()
-	local maxN = if activeTab == "Shovels" then #Config.Shovels elseif activeTab == "Jetpacks" then #Config.Jetpacks elseif activeTab == "Skins" then (#Config.ShovelSkins + #Config.JetpackSkins) else 1
-	local nextIdx = previewBrowseIndex - 1
+local function stepPreview(delta: number)
+	local maxN = if activeTab == "Shovels"
+		then #Config.Shovels
+		elseif activeTab == "Backpacks" then #Config.Backpacks
+		elseif activeTab == "Jetpacks" then #Config.Jetpacks
+		elseif activeTab == "Skins" then (#Config.ShovelSkins + #Config.JetpackSkins)
+		else 1
+	local nextIdx = previewBrowseIndex + delta
 	if nextIdx < 1 then
 		nextIdx = maxN
-	end
-	showPreviewForTab(activeTab, nextIdx)
-end)
-
-nextItemBtn.MouseButton1Click:Connect(function()
-	local maxN = if activeTab == "Shovels" then #Config.Shovels elseif activeTab == "Jetpacks" then #Config.Jetpacks elseif activeTab == "Skins" then (#Config.ShovelSkins + #Config.JetpackSkins) else 1
-	local nextIdx = previewBrowseIndex + 1
-	if nextIdx > maxN then
+	elseif nextIdx > maxN then
 		nextIdx = 1
 	end
 	showPreviewForTab(activeTab, nextIdx)
+end
+
+prevItemBtn.MouseButton1Click:Connect(function()
+	stepPreview(-1)
+end)
+
+nextItemBtn.MouseButton1Click:Connect(function()
+	stepPreview(1)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp or not shopBackdrop.Visible or not previewPanel.Visible then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.Left then
+		stepPreview(-1)
+	elseif input.KeyCode == Enum.KeyCode.Right then
+		stepPreview(1)
+	end
 end)
 
 -- Sleek Dig Combo Meter Bar (bottom-center, right above Jetpack Fuel)
@@ -1220,6 +1355,8 @@ local function addTierRow(
 	btn.MouseEnter:Connect(function()
 		if category == "Shovel" then
 			showPreviewForTab("Shovels", level)
+		elseif category == "Backpack" then
+			showPreviewForTab("Backpacks", level)
 		elseif category == "Jetpack" then
 			showPreviewForTab("Jetpacks", level)
 		end
@@ -1337,7 +1474,7 @@ end
 -- 4. 20-Island Cash-Only World Selector Modal
 ----------------------------------------------------------------------
 local worldBackdrop, worldModal, worldModalScale, _, worldCloseBtn =
-	makeModalShell("WorldsModal", "20 ISLANDS  (CASH ONLY)", COLOR_CYAN, 560, 520)
+	makeModalShell("WorldsModal", "40 ISLANDS  (SEQUENTIAL CASH UNLOCKS)", COLOR_CYAN, 580, 540)
 
 local worldScroll = makeScrollPage(worldModal, "WorldList", 56, 36)
 local worldStatusLbl = Instance.new("TextLabel")
@@ -1370,34 +1507,59 @@ end
 -- 5. Rebirth, Gifts & Quests Modals
 ----------------------------------------------------------------------
 local rebirthBackdrop, rebirthModal, rebirthModalScale, _, rebirthCloseBtn =
-	makeModalShell("RebirthModal", "★ REBIRTH PEDESTAL", COLOR_GOLD, 430, 350)
+	makeModalShell("RebirthModal", "👑 REBIRTH & PERKS SHOP", COLOR_GOLD, 560, 540)
 local activeRebirthPos: Vector3? = nil
 
 local rebInfoLbl = Instance.new("TextLabel")
 rebInfoLbl.BackgroundTransparency = 1
-rebInfoLbl.Position = UDim2.fromOffset(20, 58)
-rebInfoLbl.Size = UDim2.new(1, -40, 0, 150)
+rebInfoLbl.Position = UDim2.fromOffset(20, 54)
+rebInfoLbl.Size = UDim2.new(1, -40, 0, 108)
 rebInfoLbl.Font = Enum.Font.GothamBold
 rebInfoLbl.TextWrapped = true
-rebInfoLbl.TextSize = 15
+rebInfoLbl.TextSize = 14
 rebInfoLbl.TextYAlignment = Enum.TextYAlignment.Top
 rebInfoLbl.TextColor3 = COLOR_TEXT
 rebInfoLbl.ZIndex = 12
 rebInfoLbl.Parent = rebirthModal
 
 local rebActionBtn = Instance.new("TextButton")
-rebActionBtn.AnchorPoint = Vector2.new(0.5, 1)
-rebActionBtn.Position = UDim2.new(0.5, 0, 1, -44)
-rebActionBtn.Size = UDim2.new(1, -40, 0, 46)
+rebActionBtn.AnchorPoint = Vector2.new(0.5, 0)
+rebActionBtn.Position = UDim2.new(0.5, 0, 0, 166)
+rebActionBtn.Size = UDim2.new(1, -40, 0, 42)
 rebActionBtn.BackgroundColor3 = COLOR_GOLD
 rebActionBtn.BorderSizePixel = 0
 rebActionBtn.Font = Enum.Font.FredokaOne
 rebActionBtn.Text = "REBIRTH NOW"
-rebActionBtn.TextSize = 20
+rebActionBtn.TextSize = 19
 rebActionBtn.TextColor3 = Color3.fromRGB(25, 18, 5)
 rebActionBtn.ZIndex = 12
 rebActionBtn.Parent = rebirthModal
 addCorner(rebActionBtn, 12)
+
+local perksHeaderLbl = Instance.new("TextLabel")
+perksHeaderLbl.BackgroundTransparency = 1
+perksHeaderLbl.Position = UDim2.fromOffset(20, 218)
+perksHeaderLbl.Size = UDim2.new(1, -40, 0, 22)
+perksHeaderLbl.Font = Enum.Font.FredokaOne
+perksHeaderLbl.Text = "REBIRTH PERKS SHOP  •  Tokens: 0"
+perksHeaderLbl.TextSize = 16
+perksHeaderLbl.TextXAlignment = Enum.TextXAlignment.Left
+perksHeaderLbl.TextColor3 = COLOR_PURPLE
+perksHeaderLbl.ZIndex = 12
+perksHeaderLbl.Parent = rebirthModal
+
+local perksScroll = makeScrollPage(rebirthModal, "RebirthPerksList", 244, 38)
+
+type PerkRowUI = { Def: Config.RebirthPerkDef, Button: TextButton, Stroke: UIStroke }
+local perkRows: { PerkRowUI } = {}
+for i, perk in Config.RebirthPerks do
+	local stroke, btn = makeItemRowFrame(perksScroll, i, "★", perk.Name, perk.Description, perk.Color, true)
+	local pid = perk.Id
+	btn.MouseButton1Click:Connect(function()
+		BuyRebirthPerk:FireServer(pid)
+	end)
+	table.insert(perkRows, { Def = perk, Button = btn, Stroke = stroke })
+end
 
 local rebStatusLbl = Instance.new("TextLabel")
 rebStatusLbl.AnchorPoint = Vector2.new(0.5, 1)
@@ -1601,29 +1763,57 @@ end
 
 local function refreshRebirthUI()
 	local cost = Config.GetRebirthCost(currentRebirths)
-	local curBonus = math.floor(currentRebirths * Config.Rebirth.MultiplierPerRebirth * 100)
-	local nextBonus = math.floor((currentRebirths + 1) * Config.Rebirth.MultiplierPerRebirth * 100)
+	local curCashPct = math.floor(currentRebirths * Config.Rebirth.MultiplierPerRebirth * 100)
+	local curDmgPct = math.floor(currentRebirths * Config.Rebirth.DamagePerRebirth * 100)
+	local tokAttr = player:GetAttribute("RebirthTokens")
+	local tokens = typeof(tokAttr) == "number" and math.max(0, math.floor(tokAttr)) or 0
+
 	rebInfoLbl.Text = string.format(
-		"Current Rebirths: %d  (+%d%% Permanent Cash)\nNext Rebirth Bonus: +%d%% Permanent Cash + Aura Badge\n\nResets: Cash, Backpack, Shovel & Pack Tier\nKeeps: Jetpacks, Upgrades, 20 Worlds, Skins & Pets",
+		"Rebirths: %d  (+%d%% Cash  •  +%d%% Dig DMG  •  +%d Race 💎)\nEach Rebirth grants: +100%% Cash, +35%% DMG, +3 Race 💎, +1 Token & Crown!\nKeeps: Jetpacks, Upgrades, 40 Islands, Skins, Pets & Perks",
 		currentRebirths,
-		curBonus,
-		nextBonus
+		curCashPct,
+		curDmgPct,
+		currentRebirths * Config.Rebirth.RaceDiamondsPerRebirth
 	)
 	local canAfford = currentCash >= cost
-	rebActionBtn.Text = "REBIRTH  (" .. formatCash(cost) .. ")"
+	rebActionBtn.Text = "REBIRTH NOW  (" .. formatCash(cost) .. ")"
 	rebActionBtn.BackgroundColor3 = canAfford and COLOR_GOLD or Color3.fromRGB(95, 50, 55)
 	rebActionBtn.TextColor3 = canAfford and Color3.fromRGB(25, 18, 5) or Color3.fromRGB(220, 200, 200)
+
+	perksHeaderLbl.Text = "REBIRTH PERKS SHOP  •  Tokens: " .. tostring(tokens)
+	for _, pRow in perkRows do
+		local def = pRow.Def
+		local lvlAttr = player:GetAttribute("Perk_" .. def.Id)
+		local lvl = typeof(lvlAttr) == "number" and math.floor(lvlAttr) or 0
+		if lvl >= def.MaxLevel then
+			pRow.Button.Text = string.format("MAX (%d/%d)", lvl, def.MaxLevel)
+			pRow.Button.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+			pRow.Stroke.Color = COLOR_GREEN
+		else
+			local ok = tokens >= def.TokenCost
+			pRow.Button.Text = string.format("Lv %d/%d (%d★)", lvl, def.MaxLevel, def.TokenCost)
+			pRow.Button.BackgroundColor3 = ok and def.Color or Color3.fromRGB(85, 50, 60)
+			pRow.Stroke.Color = ok and def.Color or STROKE_SUBTLE
+		end
+	end
 end
 
 local function refreshWorldsUI()
 	for _, wRow in worldRows do
-		local unlocked = hasWorldUnlockedClient(wRow.Def.Id)
+		local wid = wRow.Def.Id
+		local unlocked = hasWorldUnlockedClient(wid)
+		local prevUnlocked = (wid == 1) or hasWorldUnlockedClient(wid - 1)
 		local btn = wRow.Button
 		if unlocked then
 			btn.Text = "TELEPORT"
 			btn.BackgroundColor3 = COLOR_CYAN
 			btn.TextColor3 = Color3.new(1, 1, 1)
 			wRow.Stroke.Color = COLOR_CYAN
+		elseif not prevUnlocked then
+			btn.Text = "LOCKED (W" .. tostring(wid - 1) .. ")"
+			btn.BackgroundColor3 = Color3.fromRGB(58, 62, 76)
+			btn.TextColor3 = COLOR_MUTED
+			wRow.Stroke.Color = STROKE_SUBTLE
 		else
 			local canAfford = currentCash >= wRow.Def.CashCost
 			btn.Text = "BUY " .. formatCash(wRow.Def.CashCost)
@@ -1634,20 +1824,20 @@ local function refreshWorldsUI()
 	end
 end
 
-local function selectTab(tabName: string)
+local function selectTab(tabName: string, focusWorldId: number?)
 	if not tabPages[tabName] then
 		tabName = "Shovels"
 	end
 	activeTab = tabName
 	shopModalStroke.Color = tabAccents[tabName] or COLOR_CYAN
 
-	local has3D = (tabName == "Shovels" or tabName == "Jetpacks" or tabName == "Skins")
+	local has3D = (tabName == "Shovels" or tabName == "Backpacks" or tabName == "Jetpacks" or tabName == "Skins")
 	previewPanel.Visible = has3D
 
 	for key, page in tabPages do
 		page.Visible = (key == tabName)
-		if key == "Shovels" or key == "Jetpacks" or key == "Skins" then
-			page.Size = UDim2.new(1, -264, 1, -134)
+		if key == "Shovels" or key == "Backpacks" or key == "Jetpacks" or key == "Skins" then
+			page.Size = UDim2.new(1, -412, 1, -134)
 		else
 			page.Size = UDim2.new(1, -32, 1, -134)
 		end
@@ -1660,7 +1850,9 @@ local function selectTab(tabName: string)
 	if has3D then
 		local initIdx = 1
 		if tabName == "Shovels" then
-			initIdx = getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp((focusWorldId - 1) * 2 + 1, 1, #Config.Shovels) else getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+		elseif tabName == "Backpacks" then
+			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp(focusWorldId, 1, #Config.Backpacks) else getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
 		elseif tabName == "Jetpacks" then
 			initIdx = getAttrLevel("JetpackLevel", #Config.Jetpacks)
 		end
@@ -1856,9 +2048,9 @@ questsBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-ShopPrompt.OnClientEvent:Connect(function(open: boolean, tabName: any, padPos: any)
+ShopPrompt.OnClientEvent:Connect(function(open: boolean, tabName: any, padPos: any, worldId: any)
 	if open then
-		selectTab(typeof(tabName) == "string" and tabName or activeTab)
+		selectTab(typeof(tabName) == "string" and tabName or activeTab, typeof(worldId) == "number" and worldId or nil)
 		refreshShopUI()
 		openModal(shopBackdrop, shopModalScale)
 		activeBoothPos = typeof(padPos) == "Vector3" and padPos or nil
@@ -1988,10 +2180,19 @@ for _, attr in {
 	"EquippedShovelSkin",
 	"OwnedJetpackSkins",
 	"EquippedJetpackSkin",
+	"RebirthTokens",
+	"Perk_ExtraPetSlots",
+	"Perk_AutoCollect",
+	"Perk_CritChance",
+	"Perk_JetpackRecharge",
 } do
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		refreshShopUI()
 		refreshWorldsUI()
+		refreshRebirthUI()
+		if previewPanel.Visible then
+			showPreviewForTab(activeTab, previewBrowseIndex)
+		end
 		if attr == "EquippedBackpackLevel" or attr == "OwnedBackpackLevel" then
 			refreshBackpackDisplay(true)
 		end

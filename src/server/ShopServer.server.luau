@@ -6,6 +6,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local MineManager = require(script.Parent:WaitForChild("MineManager"))
@@ -105,11 +106,18 @@ local function isNearAnyShopBooth(player: Player): boolean
 end
 
 ----------------------------------------------------------------------
--- Step-Off Pad Tracking (prevents reopening while standing on the pad!)
+-- Step-Off Pad Tracking (supports on-demand built islands!)
 ----------------------------------------------------------------------
-for _, entry in allShopPads do
+local hookedPads: { [BasePart]: boolean } = {}
+
+local function hookShopPad(entry: MineManager.ShopPadEntry)
 	local pad = entry.Pad
+	if hookedPads[pad] then
+		return
+	end
+	hookedPads[pad] = true
 	local tabName = entry.Tab
+	local worldId = entry.WorldId
 	pad.Touched:Connect(function(hit: BasePart)
 		local character = hit:FindFirstAncestorOfClass("Model")
 		local player = character and Players:GetPlayerFromCharacter(character)
@@ -124,8 +132,20 @@ for _, entry in allShopPads do
 			return
 		end
 		standingOnPad[player] = pad
-		ShopPrompt:FireClient(player, true, tabName, pad.Position)
+		ShopPrompt:FireClient(player, true, tabName, pad.Position, worldId)
 	end)
+end
+
+local function hookAllShopPads()
+	for _, entry in MineManager.GetAllShopPads() do
+		hookShopPad(entry)
+	end
+end
+
+hookAllShopPads()
+local worldBuiltEv = ServerStorage:FindFirstChild("WorldBuilt")
+if worldBuiltEv and worldBuiltEv:IsA("BindableEvent") then
+	worldBuiltEv.Event:Connect(hookAllShopPads)
 end
 
 task.spawn(function()

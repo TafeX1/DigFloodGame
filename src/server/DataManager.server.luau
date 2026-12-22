@@ -86,6 +86,9 @@ type PlayerSaveData = {
 	HasFloodShield: boolean,
 	Escapes: number,
 	Rebirths: number,
+	RebirthTokens: number,
+	RebirthPerks: { [string]: number },
+	TutorialCompleted: boolean,
 	UnlockedWorlds: string,
 	OwnedShovelSkins: string,
 	EquippedShovelSkin: string,
@@ -174,6 +177,14 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 		HasFloodShield = player:GetAttribute("HasFloodShield") == true,
 		Escapes = escapes and math.max(0, math.floor(escapes.Value)) or 0,
 		Rebirths = rebirths and math.max(0, math.floor(rebirths.Value)) or 0,
+		RebirthTokens = math.max(0, math.floor(typeof(player:GetAttribute("RebirthTokens")) == "number" and (player:GetAttribute("RebirthTokens") :: number) or 0)),
+		RebirthPerks = {
+			ExtraPetSlots = math.max(0, math.floor(typeof(player:GetAttribute("Perk_ExtraPetSlots")) == "number" and (player:GetAttribute("Perk_ExtraPetSlots") :: number) or 0)),
+			AutoCollect = math.max(0, math.floor(typeof(player:GetAttribute("Perk_AutoCollect")) == "number" and (player:GetAttribute("Perk_AutoCollect") :: number) or 0)),
+			CritChance = math.max(0, math.floor(typeof(player:GetAttribute("Perk_CritChance")) == "number" and (player:GetAttribute("Perk_CritChance") :: number) or 0)),
+			JetpackRecharge = math.max(0, math.floor(typeof(player:GetAttribute("Perk_JetpackRecharge")) == "number" and (player:GetAttribute("Perk_JetpackRecharge") :: number) or 0)),
+		},
+		TutorialCompleted = player:GetAttribute("TutorialCompleted") == true,
 		UnlockedWorlds = strAttr(player, "UnlockedWorlds", "1"),
 		OwnedShovelSkins = strAttr(player, "OwnedShovelSkins", "Classic"),
 		EquippedShovelSkin = strAttr(player, "EquippedShovelSkin", "Classic"),
@@ -243,6 +254,9 @@ local function loadPlayer(player: Player)
 		HasFloodShield = false,
 		Escapes = 0,
 		Rebirths = 0,
+		RebirthTokens = 0,
+		RebirthPerks = { ExtraPetSlots = 0, AutoCollect = 0, CritChance = 0, JetpackRecharge = 0 },
+		TutorialCompleted = false,
 		UnlockedWorlds = "1",
 		OwnedShovelSkins = "Classic",
 		EquippedShovelSkin = "Classic",
@@ -311,6 +325,20 @@ local function loadPlayer(player: Player)
 			end
 			if typeof(saved.Rebirths) == "number" then
 				data.Rebirths = math.max(0, math.floor(saved.Rebirths))
+			end
+			if typeof(saved.RebirthTokens) == "number" then
+				data.RebirthTokens = math.max(0, math.floor(saved.RebirthTokens))
+			end
+			if typeof(saved.RebirthPerks) == "table" then
+				for _, perkDef in Config.RebirthPerks do
+					local v = saved.RebirthPerks[perkDef.Id]
+					if typeof(v) == "number" then
+						data.RebirthPerks[perkDef.Id] = math.clamp(math.floor(v), 0, perkDef.MaxLevel)
+					end
+				end
+			end
+			if typeof(saved.TutorialCompleted) == "boolean" then
+				data.TutorialCompleted = saved.TutorialCompleted
 			end
 			if typeof(saved.UnlockedWorlds) == "string" and #saved.UnlockedWorlds > 0 then
 				data.UnlockedWorlds = saved.UnlockedWorlds
@@ -421,6 +449,12 @@ local function loadPlayer(player: Player)
 	player:SetAttribute("LandSlots", data.LandSlots)
 	player:SetAttribute("LandStoredCash", data.LandStoredCash)
 	player:SetAttribute("LastLogoutTime", data.LastLogoutTime)
+	player:SetAttribute("RebirthTokens", data.RebirthTokens)
+	player:SetAttribute("Perk_ExtraPetSlots", data.RebirthPerks.ExtraPetSlots or 0)
+	player:SetAttribute("Perk_AutoCollect", data.RebirthPerks.AutoCollect or 0)
+	player:SetAttribute("Perk_CritChance", data.RebirthPerks.CritChance or 0)
+	player:SetAttribute("Perk_JetpackRecharge", data.RebirthPerks.JetpackRecharge or 0)
+	player:SetAttribute("TutorialCompleted", data.TutorialCompleted)
 
 	loadedPlayers[player] = true
 	player:SetAttribute("DataLoaded", true)
@@ -670,6 +704,37 @@ task.spawn(function()
 		refreshLeaderboard()
 		task.wait(LEADERBOARD_REFRESH)
 	end
+end)
+
+-- Interactive Tutorial completion / skip handler
+local remotesFolder = ReplicatedStorage:FindFirstChild(Config.Remotes.FolderName)
+if not remotesFolder then
+	remotesFolder = Instance.new("Folder")
+	remotesFolder.Name = Config.Remotes.FolderName
+	remotesFolder.Parent = ReplicatedStorage
+end
+local completeTutRemote = remotesFolder:FindFirstChild(Config.Remotes.CompleteTutorial)
+if not completeTutRemote then
+	completeTutRemote = Instance.new("RemoteEvent")
+	completeTutRemote.Name = Config.Remotes.CompleteTutorial
+	completeTutRemote.Parent = remotesFolder
+end
+(completeTutRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, wasSkipped: any)
+	if player:GetAttribute("TutorialCompleted") == true then
+		return
+	end
+	player:SetAttribute("TutorialCompleted", true)
+	if wasSkipped ~= true then
+		local cash = getLeaderstat(player, "Cash")
+		local diamonds = getLeaderstat(player, "Diamonds")
+		if cash then
+			cash.Value += 150
+		end
+		if diamonds then
+			diamonds.Value += 5
+		end
+	end
+	savePlayer(player)
 end)
 
 print("[DataManager] DataStore & 3-Column Leaderboard ready")

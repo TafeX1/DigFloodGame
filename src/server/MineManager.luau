@@ -7,6 +7,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -96,9 +97,18 @@ export type RaceArenaInfo = {
 	StartGate: BasePart,
 	FinishZ: number,
 	FinishPart: BasePart,
+	SpeedStrips: { BasePart },
 }
 
 local MineManager = {}
+
+local worldBuiltEvent = ServerStorage:FindFirstChild("WorldBuilt")
+if not worldBuiltEvent then
+	worldBuiltEvent = Instance.new("BindableEvent")
+	worldBuiltEvent.Name = "WorldBuilt"
+	worldBuiltEvent.Parent = ServerStorage
+end
+local WorldBuiltEvent = worldBuiltEvent :: BindableEvent
 
 local initialized = false
 local mapFolder: Folder
@@ -565,30 +575,18 @@ local function buildWorld(def: Config.WorldDef): WorldState
 		table.insert(allShopPads, { Tab = b.Tab, Pad = pad, WorldId = def.Id })
 	end
 
-	-- Island 1 Hub Extras: Leaderboard, Rebirth Pedestal, 6-Egg Hatchery, 8 Player Land Plots
+	-- Island-Specific Egg Pedestal on EVERY Island (and Hub Extras on Island 1)
+	local islandEgg = Config.GetEggForWorld(def.Id)
+	local hatcheryFolder = Instance.new("Folder")
+	hatcheryFolder.Name = "PetHatchery"
+	hatcheryFolder.Parent = zone
+	makeBox("HatcheryDeck", origin, 80, SURFACE - 0.2, 6, 120, walkTop, 42, def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.05), Enum.Material.Concrete, hatcheryFolder)
+	eggZones[islandEgg.Id] = buildEggPedestal(islandEgg, origin + Vector3.new(98, SURFACE, 24), origin + Vector3.new(0, SURFACE, 24), hatcheryFolder)
+
+	-- Island 1 Hub Extras: Leaderboard, Rebirth Pedestal, 8 Player Land Plots
 	if def.Id == 1 then
 		leaderboardSurface = buildLeaderboardBoard(origin + Vector3.new(0, 0, -24), zone)
 		rebirthZone = buildRebirthPedestal(origin + Vector3.new(96, SURFACE, -48), origin + Vector3.new(0, SURFACE, -48), zone)
-
-		-- 6-Egg Pet Hatchery (2x3 clean deck on East-South Plaza)
-		local hatcheryFolder = Instance.new("Folder")
-		hatcheryFolder.Name = "PetHatchery"
-		hatcheryFolder.Parent = zone
-		makeBox("HatcheryDeck", origin, 80, SURFACE - 0.2, 2, 144, walkTop, 82, Color3.fromRGB(132, 138, 152), Enum.Material.Concrete, hatcheryFolder)
-
-		eggZones = {}
-		local eggCoords = {
-			Vector3.new(96, SURFACE, 16),
-			Vector3.new(96, SURFACE, 40),
-			Vector3.new(96, SURFACE, 64),
-			Vector3.new(124, SURFACE, 16),
-			Vector3.new(124, SURFACE, 40),
-			Vector3.new(124, SURFACE, 64),
-		}
-		for i, egg in Config.Eggs do
-			local pos = origin + eggCoords[i]
-			eggZones[egg.Id] = buildEggPedestal(egg, pos, origin + Vector3.new(0, SURFACE, pos.Z), hatcheryFolder)
-		end
 
 		-- 8 Personal Player Land Plots along the spacious South Lawn (Z = 142)
 		local landsFolder = Instance.new("Folder")
@@ -601,6 +599,23 @@ local function buildWorld(def: Config.WorldDef): WorldState
 			local px = -105 + (i - 1) * 30
 			table.insert(landPlots, buildLandPlot(i, origin + Vector3.new(px, SURFACE, 142), landsFolder))
 		end
+	end
+
+	-- Glowing Lantern Pillars along Plaza Rim for richer lighting & atmosphere
+	for _, lpos in {
+		Vector3.new(-rim, SURFACE, -rim),
+		Vector3.new(rim, SURFACE, -rim),
+		Vector3.new(-rim, SURFACE, rim),
+		Vector3.new(rim, SURFACE, rim),
+	} do
+		makePartCF("LanternPost", Vector3.new(1.4, 9.5, 1.4), CFrame.new(origin + lpos + Vector3.new(0, 4.75, 0)), Color3.fromRGB(42, 46, 58), Enum.Material.Metal, zone)
+		local orb = makePartCF("LanternOrb", Vector3.new(2.2, 2.2, 2.2), CFrame.new(origin + lpos + Vector3.new(0, 10.4, 0)), def.AccentColor, Enum.Material.Neon, zone)
+		orb.Shape = Enum.PartType.Ball
+		local pl = Instance.new("PointLight")
+		pl.Color = def.AccentColor
+		pl.Range = 28
+		pl.Brightness = 1.4
+		pl.Parent = orb
 	end
 
 	-- Richer Themed Decor & Landmarks around the bigger plaza
@@ -687,7 +702,8 @@ local function spawnBlock(worldId: number, x: number, row: number, z: number)
 		return
 	end
 
-	local layer = Config.GetLayerForRow(row)
+	local baseLayer = Config.GetLayerForRow(row)
+	local layer = Config.GetWorldLayer(worldId, baseLayer.Index)
 	local isLucky = row >= 2 and math.random() < currentLuckyChance
 	local baseColor = isLucky and Color3.fromRGB(255, 210, 35)
 		or layer.Color:Lerp(Color3.new(0, 0, 0), math.random() * 0.08)
@@ -795,13 +811,16 @@ local function buildRaceArena(parent: Instance): RaceArenaInfo
 	local startGate = makeBox("RaceStartGate", origin, -hw, 0, -0.6, hw, 12, 0.6, Color3.fromRGB(255, 65, 75), Enum.Material.Neon, folder)
 	startGate.Transparency = 0.35
 
-	-- 7 Neon Checkpoints & Glowing Speed Strips evenly spaced along the extended track
-	for i = 1, 7 do
-		local cz = len * (i / 8)
+	-- 4 Neon Checkpoints & Glowing Speed Strips along the punchy 600-stud sprint track
+	local speedStrips: { BasePart } = {}
+	for i = 1, 4 do
+		local cz = len * (i / 5)
 		makeBox("CheckL", origin, -hw - 1, 0, cz - 1, -hw + 1, 16, cz + 1, Color3.fromRGB(45, 50, 68), Enum.Material.Metal, folder)
 		makeBox("CheckR", origin, hw - 1, 0, cz - 1, hw + 1, 16, cz + 1, Color3.fromRGB(45, 50, 68), Enum.Material.Metal, folder)
 		makeBox("CheckTop", origin, -hw - 1, 15, cz - 1, hw + 1, 16.6, cz + 1, Color3.fromRGB(55, 220, 255), Enum.Material.Neon, folder)
-		makeBox("SpeedStrip", origin, -hw + 4, 0.03, cz - 5, hw - 4, 0.14, cz + 5, Color3.fromRGB(65, 255, 130), Enum.Material.Neon, folder)
+		local strip = makeBox("SpeedStrip", origin, -hw + 4, 0.03, cz - 6, hw - 4, 0.14, cz + 6, Color3.fromRGB(65, 255, 130), Enum.Material.Neon, folder)
+		strip:SetAttribute("RaceSpeedStrip", true)
+		table.insert(speedStrips, strip)
 	end
 
 	-- Finish Line Arch (at Z = len)
@@ -828,12 +847,24 @@ local function buildRaceArena(parent: Instance): RaceArenaInfo
 		StartGate = startGate,
 		FinishZ = origin.Z + len,
 		FinishPart = finishPart,
+		SpeedStrips = speedStrips,
 	}
 end
 
 ----------------------------------------------------------------------
--- Public API
+-- Public API (On-Demand 40-Island Building for Instant Startup & 60 FPS)
 ----------------------------------------------------------------------
+function MineManager.EnsureWorldBuilt(worldId: number)
+	local id = math.clamp(math.floor(worldId), 1, #Config.Worlds)
+	if worldStates[id] then
+		return
+	end
+	local ws = buildWorld(Config.GetWorld(id))
+	worldStates[id] = ws
+	spawnTopRow(id)
+	WorldBuiltEvent:Fire(id)
+end
+
 function MineManager.Init()
 	if initialized then
 		return
@@ -852,10 +883,9 @@ function MineManager.Init()
 	mapFolder = Instance.new("Folder")
 	mapFolder.Name = "Mine"
 
-	for _, worldDef in Config.Worlds do
-		local ws = buildWorld(worldDef)
-		worldStates[worldDef.Id] = ws
-	end
+	-- Build Island 1 (Hub) + Race Arena immediately; Islands 2..40 build on-demand when visited!
+	local ws1 = buildWorld(Config.Worlds[1])
+	worldStates[1] = ws1
 	spawnTopRow(1)
 	raceArena = buildRaceArena(mapFolder)
 
@@ -863,6 +893,7 @@ function MineManager.Init()
 end
 
 function MineManager.EnsureWorldPitSpawned(worldId: number)
+	MineManager.EnsureWorldBuilt(worldId)
 	local ws = worldStates[worldId]
 	if ws and not ws.PitSpawned then
 		spawnTopRow(worldId)
@@ -964,6 +995,7 @@ function MineManager.GetMapFolder(): Folder
 end
 
 function MineManager.GetWorldSpawnCFrame(worldId: number): CFrame
+	MineManager.EnsureWorldBuilt(worldId)
 	local ws = worldStates[worldId] or worldStates[1]
 	return ws.SpawnCFrame
 end
@@ -984,11 +1016,11 @@ end
 function MineManager.GetNearestWorldId(position: Vector3): number
 	local bestId = 1
 	local bestDist = math.huge
-	for id, ws in worldStates do
-		local d = (position - ws.Def.Origin).Magnitude
+	for _, def in Config.Worlds do
+		local d = (position - def.Origin).Magnitude
 		if d < bestDist then
 			bestDist = d
-			bestId = id
+			bestId = def.Id
 		end
 	end
 	return bestId

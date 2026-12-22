@@ -85,96 +85,112 @@ local function awardDiamonds(player: Player, amount: number)
 end
 
 ----------------------------------------------------------------------
--- Floating Top Pet Companion during the Race
+-- Floating Active Pet Squad (up to 8 Pets in V-Formation during Race!)
 ----------------------------------------------------------------------
 local function spawnRaceCompanion(player: Player): Model?
-	local topPetId = player:GetAttribute("TopPetId")
-	if type(topPetId) ~= "string" or topPetId == "" then
-		return nil
-	end
-	local petDef = Config.GetPet(topPetId)
-	if not petDef then
-		return nil
-	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then
 		return nil
 	end
 
-	local existing = char:FindFirstChild("RacePetCompanion")
+	local existing = char:FindFirstChild("RacePetSquad")
 	if existing then
 		existing:Destroy()
 	end
 
-	local model = Instance.new("Model")
-	model.Name = "RacePetCompanion"
-
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = Vector3.new(1.5, 1.35, 1.6)
-	body.Color = petDef.BodyColor
-	body.Material = if petDef.NeonGlow then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	body.CanCollide = false
-	body.CanQuery = false
-	body.CanTouch = false
-	body.Massless = true
-	body.CFrame = root.CFrame * CFrame.new(2.7, 1.4, 1.1)
-	body.Parent = model
-
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = body
-	weld.Parent = body
-
-	local function addBit(size: Vector3, offset: Vector3, color: Color3, mat: Enum.Material?, shape: Enum.PartType?)
-		local p = Instance.new("Part")
-		p.Size = size
-		p.Color = color
-		p.Material = mat or Enum.Material.SmoothPlastic
-		if shape then
-			p.Shape = shape
+	local petIds: { string } = {}
+	local placedStr = player:GetAttribute("PlacedPetIds")
+	if typeof(placedStr) == "string" and #placedStr > 0 then
+		for id in string.gmatch(placedStr, "[^,]+") do
+			if Config.GetPet(id) and #petIds < 8 then
+				table.insert(petIds, id)
+			end
 		end
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.Massless = true
-		p.CFrame = body.CFrame * CFrame.new(offset)
-		p.Parent = model
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = body
-		w.Part1 = p
-		w.Parent = p
+	end
+	if #petIds == 0 then
+		local topPetId = player:GetAttribute("TopPetId")
+		if typeof(topPetId) == "string" and Config.GetPet(topPetId) then
+			table.insert(petIds, topPetId)
+		end
+	end
+	if #petIds == 0 then
+		return nil
 	end
 
-	-- Cute eyes & glowing aura ring
-	addBit(Vector3.new(0.26, 0.3, 0.14), Vector3.new(-0.34, 0.16, -0.8), Color3.fromRGB(18, 18, 22))
-	addBit(Vector3.new(0.26, 0.3, 0.14), Vector3.new(0.34, 0.16, -0.8), Color3.fromRGB(18, 18, 22))
-	addBit(Vector3.new(0.34, 0.45, 0.25), Vector3.new(-0.48, 0.78, -0.1), petDef.AccentColor, Enum.Material.Neon)
-	addBit(Vector3.new(0.34, 0.45, 0.25), Vector3.new(0.48, 0.78, -0.1), petDef.AccentColor, Enum.Material.Neon)
+	local squad = Instance.new("Model")
+	squad.Name = "RacePetSquad"
 
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.new(4.2, 0, 1.1, 0)
-	bb.StudsOffset = Vector3.new(0, 1.5, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 55
-	bb.Adornee = body
-	bb.Parent = body
+	for i, pid in petIds do
+		local petDef = Config.GetPet(pid)
+		if petDef then
+			-- Clean V-formation behind & beside racer
+			local side = (i % 2 == 1) and 1 or -1
+			local rank = math.ceil(i / 2)
+			local offset = Vector3.new(side * (2.4 + rank * 1.35), 1.35 + (rank % 2) * 0.55, 1.5 + rank * 2.1)
 
-	local lbl = Instance.new("TextLabel")
-	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.Text = petDef.Name
-	lbl.TextScaled = true
-	lbl.TextColor3 = Config.RarityColors[petDef.Rarity] or Color3.new(1, 1, 1)
-	lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
-	lbl.TextStrokeTransparency = 0.1
-	lbl.Parent = bb
+			local body = Instance.new("Part")
+			body.Name = "Pet_" .. tostring(i)
+			body.Shape = Enum.PartType.Ball
+			body.Size = Vector3.new(1.5, 1.4, 1.5)
+			body.Color = petDef.BodyColor
+			body.Material = if petDef.NeonGlow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			body.CanCollide = false
+			body.CanQuery = false
+			body.CanTouch = false
+			body.Massless = true
+			body.CFrame = root.CFrame * CFrame.new(offset)
+			body.Parent = squad
 
-	model.PrimaryPart = body
-	model.Parent = char
-	return model
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = root
+			weld.Part1 = body
+			weld.Parent = body
+
+			for _, ex in { -0.32, 0.32 } do
+				local eye = Instance.new("Part")
+				eye.Shape = Enum.PartType.Ball
+				eye.Size = Vector3.new(0.26, 0.28, 0.16)
+				eye.Color = Color3.fromRGB(18, 18, 22)
+				eye.CanCollide = false
+				eye.CanQuery = false
+				eye.CanTouch = false
+				eye.Massless = true
+				eye.CFrame = body.CFrame * CFrame.new(ex, 0.16, -0.72)
+				eye.Parent = squad
+				local ew = Instance.new("WeldConstraint")
+				ew.Part0 = body
+				ew.Part1 = eye
+				ew.Parent = eye
+			end
+		end
+	end
+
+	squad.Parent = char
+	return squad
+end
+
+-- Speed Strip Boosts on the Race Track
+local lastStripTouch: { [Player]: number } = {}
+for _, strip in raceArena.SpeedStrips do
+	strip.Touched:Connect(function(hit: BasePart)
+		local char = hit:FindFirstAncestorOfClass("Model")
+		local p = char and Players:GetPlayerFromCharacter(char)
+		if not p or p:GetAttribute("InRace") ~= true then
+			return
+		end
+		local now = os.clock()
+		if now - (lastStripTouch[p] or 0) < 1.5 then
+			return
+		end
+		lastStripTouch[p] = now
+		p:SetAttribute("RaceStripBoost", true)
+		task.delay(2.2, function()
+			if p.Parent == Players then
+				p:SetAttribute("RaceStripBoost", false)
+			end
+		end)
+	end)
 end
 
 local function cleanupRacer(entry: RacerEntry, teleportBack: boolean)
@@ -187,6 +203,7 @@ local function cleanupRacer(entry: RacerEntry, teleportBack: boolean)
 		return
 	end
 	p:SetAttribute("InRace", false)
+	p:SetAttribute("RaceStripBoost", false)
 	if teleportBack then
 		local char = p.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -380,14 +397,20 @@ task.spawn(function()
 
 		local resultsPayload: { { Name: string, Place: number, Diamonds: number, Finished: boolean } } = {}
 		for place, entry in finishedOrder do
-			local reward = Config.Race.Rewards.Participation
+			local baseReward = Config.Race.Rewards.Participation
 			if place == 1 then
-				reward = Config.Race.Rewards.First
+				baseReward = Config.Race.Rewards.First
 			elseif place == 2 then
-				reward = Config.Race.Rewards.Second
+				baseReward = Config.Race.Rewards.Second
 			elseif place == 3 then
-				reward = Config.Race.Rewards.Third
+				baseReward = Config.Race.Rewards.Third
 			end
+
+			-- Add Rebirth bonus Diamonds (+3 per Rebirth)
+			local ls = entry.Player:FindFirstChild("leaderstats")
+			local reb = ls and ls:FindFirstChild("Rebirths")
+			local rebBonus = (reb and reb:IsA("IntValue")) and (reb.Value * Config.Rebirth.RaceDiamondsPerRebirth) or 0
+			local reward = baseReward + rebBonus
 
 			awardDiamonds(entry.Player, reward)
 			table.insert(resultsPayload, {

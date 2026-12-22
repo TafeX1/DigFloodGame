@@ -402,8 +402,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	elseif grounded and fuel < currentTier.MaxFuel then
 		local onSafeZone = root.Position.Y >= Config.Mine.SurfaceY - 2
-		local rate = onSafeZone and currentTier.SafeZoneRechargeRate or currentTier.GroundRechargeRate
-		fuel = math.min(currentTier.MaxFuel, fuel + rate * dt)
+		local baseRate = onSafeZone and currentTier.SafeZoneRechargeRate or currentTier.GroundRechargeRate
+		local perkLvl = player:GetAttribute("Perk_JetpackRecharge")
+		local perkMult = 1 + (typeof(perkLvl) == "number" and math.max(0, math.floor(perkLvl)) or 0) * 0.25
+		fuel = math.min(currentTier.MaxFuel, fuel + baseRate * perkMult * dt)
 	end
 
 	-- Strict Max Altitude Cap (SurfaceY + 45 studs)

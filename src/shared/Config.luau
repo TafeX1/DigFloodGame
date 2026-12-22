@@ -1,11 +1,12 @@
 --!strict
--- Shared game configuration for Dig & Flood Simulator (Update 4A).
--- 20 Cash-Unlockable Islands, 12 Shovels, 10 Backpacks, 8 Balanced Jetpacks,
--- Expanded Upgrades (Cash Mult, Speed Boots, Dig Gloves, Lucky Luck), Boosts Shop,
--- 10 Shovel & 10 Jetpack Skins, 6 Eggs, 21 Species Pets (nerfed AFK/offline), SFX only.
+-- Shared game configuration for Dig & Flood Simulator (Update 6).
+-- 40 Sequential Cash-Only Islands (data-driven), 80 Island-Tier Shovels, 40 Island-Tier Backpacks,
+-- 8 Balanced Jetpacks, 40 Island Eggs & 120 Unique Pets, Powerful Rebirth Overhaul + Perks Shop,
+-- Faster 8-Pet Speed Race with High Diamond Payouts, Logical Block Weight Scaling, SFX only.
 
 export type ShovelTier = {
 	Level: number,
+	WorldId: number,
 	Name: string,
 	Price: number,
 	Damage: number,
@@ -15,6 +16,7 @@ export type ShovelTier = {
 
 export type BackpackTier = {
 	Level: number,
+	WorldId: number,
 	Name: string,
 	Price: number,
 	Capacity: number,
@@ -53,7 +55,7 @@ export type MineLayer = {
 	Name: string,
 	HP: number,
 	Value: number,
-	Weight: number, -- Base backpack space weight on Island 1
+	Weight: number,
 	Color: Color3,
 	Material: Enum.Material,
 }
@@ -61,8 +63,10 @@ export type MineLayer = {
 export type WorldDef = {
 	Id: number,
 	Name: string,
+	ThemePrefix: string,
 	Origin: Vector3,
 	ValueMult: number,
+	HPMult: number,
 	CashCost: number,
 	SafeZoneSize: number,
 	GroundColor: Color3,
@@ -71,6 +75,15 @@ export type WorldDef = {
 	WallColor: Color3,
 	AccentColor: Color3,
 	DecorType: string,
+}
+
+export type RebirthPerkDef = {
+	Id: string,
+	Name: string,
+	Description: string,
+	MaxLevel: number,
+	TokenCost: number,
+	Color: Color3,
 }
 
 export type SpecialEventDef = {
@@ -112,6 +125,7 @@ export type ChallengeTemplate = { Type: string, LabelFormat: string, BaseTarget:
 
 export type PetDef = {
 	Id: string,
+	WorldId: number,
 	Name: string,
 	Species: string,
 	Rarity: string,
@@ -124,6 +138,7 @@ export type PetDef = {
 export type EggPoolEntry = { PetId: string, Weight: number }
 export type EggDef = {
 	Id: string,
+	WorldId: number,
 	Name: string,
 	Price: number,
 	EggColor: Color3,
@@ -133,124 +148,39 @@ export type EggDef = {
 
 local Config = {}
 
-----------------------------------------------------------------------
--- 12 Shovels
-----------------------------------------------------------------------
-Config.Shovels = {
-	{ Level = 1, Name = "Wood Shovel", Price = 0, Damage = 1, UnlocksLayer = 1, Color = Color3.fromRGB(150, 105, 60) },
-	{ Level = 2, Name = "Stone Shovel", Price = 15, Damage = 3, UnlocksLayer = 2, Color = Color3.fromRGB(130, 130, 138) },
-	{ Level = 3, Name = "Iron Shovel", Price = 75, Damage = 8, UnlocksLayer = 3, Color = Color3.fromRGB(200, 205, 215) },
-	{ Level = 4, Name = "Gold Shovel", Price = 250, Damage = 22, UnlocksLayer = 4, Color = Color3.fromRGB(255, 200, 40) },
-	{ Level = 5, Name = "Laser Drill", Price = 900, Damage = 55, UnlocksLayer = 5, Color = Color3.fromRGB(255, 45, 95) },
-	{ Level = 6, Name = "Crystal Breaker", Price = 3500, Damage = 115, UnlocksLayer = 6, Color = Color3.fromRGB(70, 225, 255) },
-	{ Level = 7, Name = "Magma Auger", Price = 12000, Damage = 240, UnlocksLayer = 7, Color = Color3.fromRGB(255, 95, 25) },
-	{ Level = 8, Name = "Void Excavator", Price = 45000, Damage = 520, UnlocksLayer = 8, Color = Color3.fromRGB(155, 55, 255) },
-	{ Level = 9, Name = "Solar Cutter", Price = 160000, Damage = 1100, UnlocksLayer = 9, Color = Color3.fromRGB(255, 225, 70) },
-	{ Level = 10, Name = "Plasma Bore", Price = 550000, Damage = 2400, UnlocksLayer = 10, Color = Color3.fromRGB(55, 245, 190) },
-	{ Level = 11, Name = "Astral Lance", Price = 1800000, Damage = 5200, UnlocksLayer = 10, Color = Color3.fromRGB(130, 155, 255) },
-	{ Level = 12, Name = "Omega Plasma Drill", Price = 6000000, Damage = 12000, UnlocksLayer = 10, Color = Color3.fromRGB(255, 65, 220) },
-} :: { ShovelTier }
+local function roundNice(n: number): number
+	if n <= 0 then
+		return 0
+	elseif n < 100 then
+		return math.max(1, math.round(n))
+	elseif n < 1000 then
+		return math.round(n / 5) * 5
+	elseif n < 10000 then
+		return math.round(n / 50) * 50
+	elseif n < 100000 then
+		return math.round(n / 500) * 500
+	elseif n < 1000000 then
+		return math.round(n / 5000) * 5000
+	elseif n < 1000000000 then
+		return math.round(n / 50000) * 50000
+	end
+	return math.round(n / 1000000) * 1000000
+end
 
 ----------------------------------------------------------------------
--- 10 Backpacks (15 up to 4,000 capacity)
-----------------------------------------------------------------------
-Config.Backpacks = {
-	{ Level = 1, Name = "Starter Sack", Price = 0, Capacity = 15, Color = Color3.fromRGB(145, 115, 80) },
-	{ Level = 2, Name = "Mining Bag", Price = 35, Capacity = 35, Color = Color3.fromRGB(85, 195, 125) },
-	{ Level = 3, Name = "Reinforced Pack", Price = 140, Capacity = 75, Color = Color3.fromRGB(65, 175, 255) },
-	{ Level = 4, Name = "Titan Vault", Price = 450, Capacity = 150, Color = Color3.fromRGB(255, 190, 45) },
-	{ Level = 5, Name = "Quantum Storage", Price = 1400, Capacity = 350, Color = Color3.fromRGB(195, 75, 255) },
-	{ Level = 6, Name = "Crystal Container", Price = 4500, Capacity = 650, Color = Color3.fromRGB(70, 230, 255) },
-	{ Level = 7, Name = "Magma Tank", Price = 16000, Capacity = 1100, Color = Color3.fromRGB(255, 95, 30) },
-	{ Level = 8, Name = "Void Chamber", Price = 60000, Capacity = 1750, Color = Color3.fromRGB(125, 50, 220) },
-	{ Level = 9, Name = "Astral Core", Price = 240000, Capacity = 2600, Color = Color3.fromRGB(120, 175, 255) },
-	{ Level = 10, Name = "Omega Singularity", Price = 950000, Capacity = 4000, Color = Color3.fromRGB(255, 60, 180) },
-} :: { BackpackTier }
-
-----------------------------------------------------------------------
--- 8 Balanced Jetpacks (shortened tense flight durations: 1.6s .. 5.5s)
-----------------------------------------------------------------------
-Config.Jetpacks = {
-	{ Level = 1, Name = "Starter Pack", Price = 0, MaxFuel = 1.6, UpwardSpeed = 52, GroundRechargeRate = 1.2, SafeZoneRechargeRate = 2.0, FlameColor = Color3.fromRGB(255, 130, 30), CoreColor = Color3.fromRGB(255, 240, 140), FrameColor = Color3.fromRGB(95, 102, 118), Description = "1.6s Fuel  •  Standard Lift" },
-	{ Level = 2, Name = "Turbo Pack", Price = 60, MaxFuel = 2.1, UpwardSpeed = 58, GroundRechargeRate = 1.5, SafeZoneRechargeRate = 2.5, FlameColor = Color3.fromRGB(45, 195, 255), CoreColor = Color3.fromRGB(205, 248, 255), FrameColor = Color3.fromRGB(58, 92, 135), Description = "2.1s Fuel  •  Faster Lift" },
-	{ Level = 3, Name = "Ion Thruster", Price = 240, MaxFuel = 2.6, UpwardSpeed = 64, GroundRechargeRate = 1.8, SafeZoneRechargeRate = 3.0, FlameColor = Color3.fromRGB(70, 235, 145), CoreColor = Color3.fromRGB(210, 255, 225), FrameColor = Color3.fromRGB(48, 95, 72), Description = "2.6s Fuel  •  Quick Charge" },
-	{ Level = 4, Name = "Plasma Pack", Price = 950, MaxFuel = 3.1, UpwardSpeed = 70, GroundRechargeRate = 2.2, SafeZoneRechargeRate = 3.6, FlameColor = Color3.fromRGB(185, 65, 255), CoreColor = Color3.fromRGB(245, 195, 255), FrameColor = Color3.fromRGB(72, 42, 105), Description = "3.1s Fuel  •  High Thrust" },
-	{ Level = 5, Name = "Quantum Jets", Price = 4000, MaxFuel = 3.7, UpwardSpeed = 76, GroundRechargeRate = 2.6, SafeZoneRechargeRate = 4.2, FlameColor = Color3.fromRGB(255, 85, 30), CoreColor = Color3.fromRGB(255, 230, 115), FrameColor = Color3.fromRGB(95, 38, 28), Description = "3.7s Fuel  •  Rapid Lift" },
-	{ Level = 6, Name = "Solar Wings", Price = 18000, MaxFuel = 4.3, UpwardSpeed = 82, GroundRechargeRate = 3.0, SafeZoneRechargeRate = 4.8, FlameColor = Color3.fromRGB(255, 210, 45), CoreColor = Color3.fromRGB(255, 252, 200), FrameColor = Color3.fromRGB(130, 102, 32), Description = "4.3s Fuel  •  Solar Boost" },
-	{ Level = 7, Name = "Astral Drive", Price = 80000, MaxFuel = 4.9, UpwardSpeed = 88, GroundRechargeRate = 3.5, SafeZoneRechargeRate = 5.5, FlameColor = Color3.fromRGB(115, 165, 255), CoreColor = Color3.fromRGB(235, 245, 255), FrameColor = Color3.fromRGB(42, 54, 105), Description = "4.9s Fuel  •  Astral Lift" },
-	{ Level = 8, Name = "Omega Reactor", Price = 350000, MaxFuel = 5.5, UpwardSpeed = 96, GroundRechargeRate = 4.2, SafeZoneRechargeRate = 6.5, FlameColor = Color3.fromRGB(255, 45, 130), CoreColor = Color3.fromRGB(255, 235, 150), FrameColor = Color3.fromRGB(32, 24, 42), Description = "5.5s Fuel  •  Max Lift" },
-} :: { JetpackTier }
-
-----------------------------------------------------------------------
--- Expanded Upgrades (Cash Mult x10, Speed x8, Dig Gloves x8, Lucky Luck x6)
-----------------------------------------------------------------------
-Config.Multipliers = {
-	{ Level = 1, Name = "1x Cash (Base)", Price = 0, Multiplier = 1.0, Color = Color3.fromRGB(115, 130, 150) },
-	{ Level = 2, Name = "1.25x Cash", Price = 50, Multiplier = 1.25, Color = Color3.fromRGB(80, 210, 125) },
-	{ Level = 3, Name = "1.6x Cash", Price = 180, Multiplier = 1.6, Color = Color3.fromRGB(55, 195, 255) },
-	{ Level = 4, Name = "2.0x Cash", Price = 550, Multiplier = 2.0, Color = Color3.fromRGB(255, 200, 45) },
-	{ Level = 5, Name = "2.5x Cash", Price = 1600, Multiplier = 2.5, Color = Color3.fromRGB(255, 120, 45) },
-	{ Level = 6, Name = "3.2x Cash", Price = 5000, Multiplier = 3.2, Color = Color3.fromRGB(190, 75, 255) },
-	{ Level = 7, Name = "4.0x Cash", Price = 18000, Multiplier = 4.0, Color = Color3.fromRGB(70, 235, 210) },
-	{ Level = 8, Name = "5.0x Cash", Price = 65000, Multiplier = 5.0, Color = Color3.fromRGB(255, 75, 145) },
-	{ Level = 9, Name = "6.5x Cash", Price = 240000, Multiplier = 6.5, Color = Color3.fromRGB(125, 165, 255) },
-	{ Level = 10, Name = "8.0x Cash", Price = 900000, Multiplier = 8.0, Color = Color3.fromRGB(255, 220, 70) },
-} :: { MultiplierTier }
-
-Config.SpeedBoots = {
-	{ Level = 1, Name = "Starter Boots", Price = 0, WalkSpeed = 16, Color = Color3.fromRGB(120, 130, 145) },
-	{ Level = 2, Name = "Sprint Boots", Price = 40, WalkSpeed = 19, Color = Color3.fromRGB(90, 220, 130) },
-	{ Level = 3, Name = "Runner Boots", Price = 150, WalkSpeed = 22, Color = Color3.fromRGB(60, 190, 255) },
-	{ Level = 4, Name = "Turbo Boots", Price = 500, WalkSpeed = 25, Color = Color3.fromRGB(255, 185, 40) },
-	{ Level = 5, Name = "Plasma Boots", Price = 1800, WalkSpeed = 28, Color = Color3.fromRGB(185, 75, 255) },
-	{ Level = 6, Name = "Solar Boots", Price = 6500, WalkSpeed = 31, Color = Color3.fromRGB(255, 105, 35) },
-	{ Level = 7, Name = "Astral Boots", Price = 24000, WalkSpeed = 34, Color = Color3.fromRGB(95, 235, 255) },
-	{ Level = 8, Name = "Omega Boots", Price = 90000, WalkSpeed = 38, Color = Color3.fromRGB(255, 65, 180) },
-} :: { SpeedBootTier }
-
-Config.DigGloves = {
-	{ Level = 1, Name = "Bare Hands", Price = 0, SpeedMult = 1.0, Color = Color3.fromRGB(120, 130, 145) },
-	{ Level = 2, Name = "Leather Gloves", Price = 60, SpeedMult = 1.15, Color = Color3.fromRGB(165, 110, 65) },
-	{ Level = 3, Name = "Iron Grips", Price = 220, SpeedMult = 1.3, Color = Color3.fromRGB(190, 200, 215) },
-	{ Level = 4, Name = "Hydraulic Gloves", Price = 800, SpeedMult = 1.5, Color = Color3.fromRGB(65, 195, 255) },
-	{ Level = 5, Name = "Crystal Gauntlets", Price = 3000, SpeedMult = 1.75, Color = Color3.fromRGB(95, 235, 255) },
-	{ Level = 6, Name = "Magma Gauntlets", Price = 12000, SpeedMult = 2.0, Color = Color3.fromRGB(255, 95, 30) },
-	{ Level = 7, Name = "Void Claws", Price = 48000, SpeedMult = 2.3, Color = Color3.fromRGB(175, 65, 255) },
-	{ Level = 8, Name = "Omega Cyberhands", Price = 180000, SpeedMult = 2.7, Color = Color3.fromRGB(255, 65, 185) },
-} :: { DigGloveTier }
-
-Config.LuckyUpgrades = {
-	{ Level = 1, Name = "Base Luck", Price = 0, BonusMult = 1.0, Color = Color3.fromRGB(120, 130, 145) },
-	{ Level = 2, Name = "Clover Charm (+25%)", Price = 120, BonusMult = 1.25, Color = Color3.fromRGB(75, 220, 120) },
-	{ Level = 3, Name = "Golden Horseshoe (+55%)", Price = 600, BonusMult = 1.55, Color = Color3.fromRGB(255, 205, 45) },
-	{ Level = 4, Name = "Crystal Dice (+90%)", Price = 2800, BonusMult = 1.9, Color = Color3.fromRGB(75, 220, 255) },
-	{ Level = 5, Name = "Astral Fortune (+135%)", Price = 14000, BonusMult = 2.35, Color = Color3.fromRGB(190, 80, 255) },
-	{ Level = 6, Name = "Omega Jackpot (+200%)", Price = 65000, BonusMult = 3.0, Color = Color3.fromRGB(255, 65, 165) },
-} :: { LuckyTier }
-
-----------------------------------------------------------------------
--- Boosts / Gear Shop (Consumable Buffs)
-----------------------------------------------------------------------
-Config.BoostItems = {
-	{ Id = "Cash2x_3m", Name = "2x Cash Boost (3m)", Description = "Double sell payouts for 3 minutes", Price = 250, Color = Color3.fromRGB(255, 205, 45) },
-	{ Id = "DigSpeed2x_3m", Name = "2x Dig Speed (3m)", Description = "Swing twice as fast for 3 minutes", Price = 200, Color = Color3.fromRGB(65, 210, 255) },
-	{ Id = "FloodShield", Name = "Flood Shield (1 Round)", Description = "Saves 50% of Backpack if washed away", Price = 150, Color = Color3.fromRGB(70, 235, 145) },
-} :: { BoostItemDef }
-
-----------------------------------------------------------------------
--- 10 Deep Mine Layers (50 Rows Deep — Varied Ores & Tough Gold/Rare Layers)
+-- 10 Base Mine Layers (50 Rows Deep; HP & Value scale per Island!)
 ----------------------------------------------------------------------
 Config.Layers = {
-	{ Index = 1, Name = "Dirt", HP = 2, Value = 2, Weight = 1, Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Ground },
-	{ Index = 2, Name = "Copper", HP = 6, Value = 8, Weight = 2, Color = Color3.fromRGB(200, 110, 60), Material = Enum.Material.CorrodedMetal },
-	{ Index = 3, Name = "Silver", HP = 18, Value = 25, Weight = 3, Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal },
-	{ Index = 4, Name = "Gold", HP = 120, Value = 85, Weight = 5, Color = Color3.fromRGB(255, 195, 35), Material = Enum.Material.Foil },
-	{ Index = 5, Name = "Diamond", HP = 175, Value = 230, Weight = 8, Color = Color3.fromRGB(90, 230, 255), Material = Enum.Material.Ice },
-	{ Index = 6, Name = "Emerald", HP = 280, Value = 520, Weight = 12, Color = Color3.fromRGB(55, 220, 115), Material = Enum.Material.Glass },
-	{ Index = 7, Name = "Ruby", HP = 450, Value = 1150, Weight = 18, Color = Color3.fromRGB(235, 45, 75), Material = Enum.Material.Glass },
-	{ Index = 8, Name = "Obsidian", HP = 780, Value = 2500, Weight = 26, Color = Color3.fromRGB(72, 42, 115), Material = Enum.Material.Basalt },
-	{ Index = 9, Name = "Mythril", HP = 1400, Value = 5400, Weight = 38, Color = Color3.fromRGB(115, 165, 255), Material = Enum.Material.Neon },
-	{ Index = 10, Name = "Omega Core", HP = 2600, Value = 12000, Weight = 55, Color = Color3.fromRGB(255, 65, 215), Material = Enum.Material.Neon },
+	{ Index = 1, Name = "Soil", HP = 3, Value = 2, Weight = 1, Color = Color3.fromRGB(120, 82, 48), Material = Enum.Material.Ground },
+	{ Index = 2, Name = "Copper", HP = 8, Value = 7, Weight = 2, Color = Color3.fromRGB(200, 110, 60), Material = Enum.Material.CorrodedMetal },
+	{ Index = 3, Name = "Silver", HP = 22, Value = 20, Weight = 3, Color = Color3.fromRGB(190, 195, 205), Material = Enum.Material.Metal },
+	{ Index = 4, Name = "Gold", HP = 135, Value = 70, Weight = 5, Color = Color3.fromRGB(255, 195, 35), Material = Enum.Material.Foil },
+	{ Index = 5, Name = "Diamond", HP = 210, Value = 190, Weight = 8, Color = Color3.fromRGB(90, 230, 255), Material = Enum.Material.Ice },
+	{ Index = 6, Name = "Emerald", HP = 340, Value = 420, Weight = 12, Color = Color3.fromRGB(55, 220, 115), Material = Enum.Material.Glass },
+	{ Index = 7, Name = "Ruby", HP = 560, Value = 920, Weight = 18, Color = Color3.fromRGB(235, 45, 75), Material = Enum.Material.Glass },
+	{ Index = 8, Name = "Obsidian", HP = 920, Value = 2000, Weight = 26, Color = Color3.fromRGB(72, 42, 115), Material = Enum.Material.Basalt },
+	{ Index = 9, Name = "Mythril", HP = 1600, Value = 4400, Weight = 38, Color = Color3.fromRGB(115, 165, 255), Material = Enum.Material.Neon },
+	{ Index = 10, Name = "Omega Core", HP = 3000, Value = 9800, Weight = 55, Color = Color3.fromRGB(255, 65, 215), Material = Enum.Material.Neon },
 } :: { MineLayer }
 
 -- Smooth Backpack Space Weight multiplier across Islands 1..40
@@ -270,117 +200,330 @@ function Config.GetBlockWeight(worldId: number, layerIndex: number): number
 end
 
 ----------------------------------------------------------------------
--- 20 Distinct Large Enclosed Islands (Cash-Only Unlocks — NO Rebirth Required!)
+-- 40 Sequential Cash-Only Islands (Data-Driven, Unique Themes & Scaling)
 ----------------------------------------------------------------------
+local ISLAND_THEMES = {
+	{ "Classic Mine", "Classic", Color3.fromRGB(92, 158, 72), Enum.Material.Grass, Color3.fromRGB(155, 160, 168), Color3.fromRGB(78, 72, 66), Color3.fromRGB(65, 225, 115), "Tree" },
+	{ "Mossy Caverns", "Moss", Color3.fromRGB(65, 118, 68), Enum.Material.LeafyGrass, Color3.fromRGB(115, 130, 115), Color3.fromRGB(54, 72, 52), Color3.fromRGB(105, 235, 110), "Tree" },
+	{ "Sandstone Quarry", "Sand", Color3.fromRGB(215, 178, 115), Enum.Material.Sand, Color3.fromRGB(185, 155, 105), Color3.fromRGB(145, 105, 62), Color3.fromRGB(255, 200, 70), "Pillar" },
+	{ "Crystal Cavern", "Crystal", Color3.fromRGB(48, 38, 86), Enum.Material.Slate, Color3.fromRGB(78, 65, 128), Color3.fromRGB(52, 40, 95), Color3.fromRGB(80, 230, 255), "Crystal" },
+	{ "Frozen Tundra", "Frost", Color3.fromRGB(195, 228, 245), Enum.Material.Snow, Color3.fromRGB(150, 200, 230), Color3.fromRGB(95, 145, 185), Color3.fromRGB(130, 240, 255), "Crystal" },
+	{ "Magma Core", "Magma", Color3.fromRGB(36, 26, 30), Enum.Material.Basalt, Color3.fromRGB(62, 38, 36), Color3.fromRGB(50, 24, 22), Color3.fromRGB(255, 95, 30), "Magma" },
+	{ "Emerald Jungle", "Emerald", Color3.fromRGB(35, 125, 68), Enum.Material.Grass, Color3.fromRGB(85, 125, 95), Color3.fromRGB(35, 78, 48), Color3.fromRGB(55, 255, 140), "Tree" },
+	{ "Neon Cyber", "Cyber", Color3.fromRGB(22, 26, 42), Enum.Material.Metal, Color3.fromRGB(35, 42, 68), Color3.fromRGB(26, 30, 52), Color3.fromRGB(40, 235, 255), "Crystal" },
+	{ "Toxic Swamp", "Toxic", Color3.fromRGB(56, 78, 44), Enum.Material.Mud, Color3.fromRGB(74, 92, 58), Color3.fromRGB(42, 58, 34), Color3.fromRGB(145, 255, 45), "Magma" },
+	{ "Obsidian Abyss", "Obsidian", Color3.fromRGB(26, 20, 38), Enum.Material.Basalt, Color3.fromRGB(48, 36, 68), Color3.fromRGB(32, 22, 48), Color3.fromRGB(175, 65, 255), "Crystal" },
+	{ "Golden Temple", "Golden", Color3.fromRGB(195, 165, 82), Enum.Material.Sandstone, Color3.fromRGB(225, 195, 105), Color3.fromRGB(140, 112, 42), Color3.fromRGB(255, 215, 55), "Pillar" },
+	{ "Coral Reef", "Coral", Color3.fromRGB(45, 138, 165), Enum.Material.Sand, Color3.fromRGB(75, 165, 185), Color3.fromRGB(32, 95, 125), Color3.fromRGB(255, 115, 155), "Crystal" },
+	{ "Amethyst Peaks", "Amethyst", Color3.fromRGB(72, 42, 110), Enum.Material.Slate, Color3.fromRGB(108, 68, 155), Color3.fromRGB(58, 32, 92), Color3.fromRGB(215, 110, 255), "Crystal" },
+	{ "Solar Forge", "Solar", Color3.fromRGB(85, 42, 24), Enum.Material.Rock, Color3.fromRGB(130, 72, 35), Color3.fromRGB(70, 32, 18), Color3.fromRGB(255, 190, 40), "Magma" },
+	{ "Void Rift", "Void", Color3.fromRGB(18, 14, 30), Enum.Material.SmoothPlastic, Color3.fromRGB(36, 26, 62), Color3.fromRGB(22, 16, 40), Color3.fromRGB(155, 55, 255), "Crystal" },
+	{ "Candy Crater", "Candy", Color3.fromRGB(240, 155, 200), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 210, 230), Color3.fromRGB(205, 105, 155), Color3.fromRGB(255, 95, 185), "Pillar" },
+	{ "Ancient Ruins", "Relic", Color3.fromRGB(110, 108, 95), Enum.Material.Cobblestone, Color3.fromRGB(145, 140, 125), Color3.fromRGB(85, 82, 72), Color3.fromRGB(85, 235, 195), "Pillar" },
+	{ "Plasma Core", "Plasma", Color3.fromRGB(24, 42, 62), Enum.Material.Metal, Color3.fromRGB(38, 68, 95), Color3.fromRGB(20, 36, 56), Color3.fromRGB(55, 255, 215), "Magma" },
+	{ "Astral Realm", "Astral", Color3.fromRGB(28, 34, 78), Enum.Material.Granite, Color3.fromRGB(48, 58, 118), Color3.fromRGB(22, 28, 68), Color3.fromRGB(145, 185, 255), "Crystal" },
+	{ "Crimson Hollow", "Crimson", Color3.fromRGB(82, 24, 32), Enum.Material.Basalt, Color3.fromRGB(122, 38, 48), Color3.fromRGB(64, 18, 24), Color3.fromRGB(255, 65, 85), "Magma" },
+	{ "Jade Sanctuary", "Jade", Color3.fromRGB(32, 105, 82), Enum.Material.Marble, Color3.fromRGB(68, 155, 125), Color3.fromRGB(26, 78, 62), Color3.fromRGB(70, 255, 195), "Pillar" },
+	{ "Glacier Vault", "Glacier", Color3.fromRGB(140, 205, 240), Enum.Material.Ice, Color3.fromRGB(185, 230, 250), Color3.fromRGB(75, 130, 175), Color3.fromRGB(110, 245, 255), "Crystal" },
+	{ "Amber Desert", "Amber", Color3.fromRGB(195, 125, 48), Enum.Material.Sandstone, Color3.fromRGB(225, 155, 68), Color3.fromRGB(140, 82, 28), Color3.fromRGB(255, 185, 45), "Pillar" },
+	{ "Shadow Spire", "Shadow", Color3.fromRGB(24, 22, 32), Enum.Material.Slate, Color3.fromRGB(46, 42, 62), Color3.fromRGB(18, 16, 24), Color3.fromRGB(145, 95, 255), "Crystal" },
+	{ "Voltaic Grid", "Volt", Color3.fromRGB(28, 38, 52), Enum.Material.DiamondPlate, Color3.fromRGB(48, 62, 84), Color3.fromRGB(22, 30, 44), Color3.fromRGB(255, 235, 55), "Magma" },
+	{ "Sakura Grove", "Sakura", Color3.fromRGB(195, 130, 165), Enum.Material.Grass, Color3.fromRGB(235, 185, 210), Color3.fromRGB(135, 78, 110), Color3.fromRGB(255, 145, 215), "Tree" },
+	{ "Cobalt Trench", "Cobalt", Color3.fromRGB(24, 52, 112), Enum.Material.Slate, Color3.fromRGB(44, 82, 155), Color3.fromRGB(18, 38, 86), Color3.fromRGB(65, 175, 255), "Crystal" },
+	{ "Brimstone Caldera", "Brimstone", Color3.fromRGB(62, 32, 20), Enum.Material.Basalt, Color3.fromRGB(98, 52, 30), Color3.fromRGB(46, 22, 14), Color3.fromRGB(255, 135, 35), "Magma" },
+	{ "Ivory Citadel", "Ivory", Color3.fromRGB(220, 215, 205), Enum.Material.Marble, Color3.fromRGB(242, 238, 228), Color3.fromRGB(165, 160, 148), Color3.fromRGB(255, 220, 95), "Pillar" },
+	{ "Nebula Expanse", "Nebula", Color3.fromRGB(42, 22, 74), Enum.Material.Granite, Color3.fromRGB(72, 38, 118), Color3.fromRGB(32, 16, 58), Color3.fromRGB(225, 85, 255), "Crystal" },
+	{ "Quantum Foundry", "Quantum", Color3.fromRGB(24, 48, 56), Enum.Material.Metal, Color3.fromRGB(42, 82, 94), Color3.fromRGB(18, 36, 44), Color3.fromRGB(55, 255, 235), "Crystal" },
+	{ "Sunburst Mesa", "Sunburst", Color3.fromRGB(185, 88, 42), Enum.Material.Rock, Color3.fromRGB(225, 120, 62), Color3.fromRGB(132, 58, 24), Color3.fromRGB(255, 215, 65), "Pillar" },
+	{ "Phantom Marsh", "Phantom", Color3.fromRGB(36, 62, 58), Enum.Material.Mud, Color3.fromRGB(58, 94, 88), Color3.fromRGB(26, 46, 42), Color3.fromRGB(95, 255, 205), "Tree" },
+	{ "Titan Quarry", "Titan", Color3.fromRGB(68, 72, 82), Enum.Material.Concrete, Color3.fromRGB(102, 108, 122), Color3.fromRGB(48, 52, 62), Color3.fromRGB(255, 165, 55), "Pillar" },
+	{ "Starlight Basin", "Starlight", Color3.fromRGB(22, 28, 66), Enum.Material.SmoothPlastic, Color3.fromRGB(42, 52, 108), Color3.fromRGB(16, 20, 52), Color3.fromRGB(155, 210, 255), "Crystal" },
+	{ "Hypernova Rift", "Hypernova", Color3.fromRGB(72, 20, 58), Enum.Material.Basalt, Color3.fromRGB(115, 34, 92), Color3.fromRGB(52, 14, 42), Color3.fromRGB(255, 75, 175), "Magma" },
+	{ "Aether Spire", "Aether", Color3.fromRGB(145, 185, 225), Enum.Material.Marble, Color3.fromRGB(195, 222, 248), Color3.fromRGB(95, 135, 180), Color3.fromRGB(110, 235, 255), "Pillar" },
+	{ "Eclipse Bastion", "Eclipse", Color3.fromRGB(20, 16, 28), Enum.Material.Basalt, Color3.fromRGB(44, 34, 58), Color3.fromRGB(14, 10, 20), Color3.fromRGB(255, 145, 45), "Magma" },
+	{ "Celestial Crown", "Celestial", Color3.fromRGB(52, 42, 98), Enum.Material.Marble, Color3.fromRGB(88, 72, 148), Color3.fromRGB(38, 30, 76), Color3.fromRGB(255, 225, 95), "Crystal" },
+	{ "Omega Dimension", "Omega", Color3.fromRGB(24, 14, 34), Enum.Material.Basalt, Color3.fromRGB(52, 24, 68), Color3.fromRGB(32, 14, 48), Color3.fromRGB(255, 55, 195), "Magma" },
+}
+
 local function worldOrigin(id: number): Vector3
 	local idx = id - 1
-	local col = idx % 5
-	local row = math.floor(idx / 5)
+	local col = idx % 8
+	local row = math.floor(idx / 8)
 	return Vector3.new(col * 760, 0, row * 760)
 end
 
-Config.Worlds = {
-	{ Id = 1, Name = "Classic Mine", Origin = worldOrigin(1), ValueMult = 1, CashCost = 0, SafeZoneSize = 360, GroundColor = Color3.fromRGB(92, 158, 72), GroundMaterial = Enum.Material.Grass, WalkwayColor = Color3.fromRGB(155, 160, 168), WallColor = Color3.fromRGB(78, 72, 66), AccentColor = Color3.fromRGB(65, 225, 115), DecorType = "Tree" },
-	{ Id = 2, Name = "Mossy Caverns", Origin = worldOrigin(2), ValueMult = 2, CashCost = 400, SafeZoneSize = 320, GroundColor = Color3.fromRGB(65, 118, 68), GroundMaterial = Enum.Material.LeafyGrass, WalkwayColor = Color3.fromRGB(115, 130, 115), WallColor = Color3.fromRGB(54, 72, 52), AccentColor = Color3.fromRGB(105, 235, 110), DecorType = "Tree" },
-	{ Id = 3, Name = "Sandstone Quarry", Origin = worldOrigin(3), ValueMult = 3.5, CashCost = 1200, SafeZoneSize = 320, GroundColor = Color3.fromRGB(215, 178, 115), GroundMaterial = Enum.Material.Sand, WalkwayColor = Color3.fromRGB(185, 155, 105), WallColor = Color3.fromRGB(145, 105, 62), AccentColor = Color3.fromRGB(255, 200, 70), DecorType = "Pillar" },
-	{ Id = 4, Name = "Crystal Cavern", Origin = worldOrigin(4), ValueMult = 6, CashCost = 3500, SafeZoneSize = 320, GroundColor = Color3.fromRGB(48, 38, 86), GroundMaterial = Enum.Material.Slate, WalkwayColor = Color3.fromRGB(78, 65, 128), WallColor = Color3.fromRGB(52, 40, 95), AccentColor = Color3.fromRGB(80, 230, 255), DecorType = "Crystal" },
-	{ Id = 5, Name = "Frozen Tundra", Origin = worldOrigin(5), ValueMult = 10, CashCost = 9000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(195, 228, 245), GroundMaterial = Enum.Material.Snow, WalkwayColor = Color3.fromRGB(150, 200, 230), WallColor = Color3.fromRGB(95, 145, 185), AccentColor = Color3.fromRGB(130, 240, 255), DecorType = "Crystal" },
-	{ Id = 6, Name = "Magma Core", Origin = worldOrigin(6), ValueMult = 16, CashCost = 22000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(36, 26, 30), GroundMaterial = Enum.Material.Basalt, WalkwayColor = Color3.fromRGB(62, 38, 36), WallColor = Color3.fromRGB(50, 24, 22), AccentColor = Color3.fromRGB(255, 95, 30), DecorType = "Magma" },
-	{ Id = 7, Name = "Emerald Jungle", Origin = worldOrigin(7), ValueMult = 24, CashCost = 50000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(35, 125, 68), GroundMaterial = Enum.Material.Grass, WalkwayColor = Color3.fromRGB(85, 125, 95), WallColor = Color3.fromRGB(35, 78, 48), AccentColor = Color3.fromRGB(55, 255, 140), DecorType = "Tree" },
-	{ Id = 8, Name = "Neon Cyber", Origin = worldOrigin(8), ValueMult = 36, CashCost = 110000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(22, 26, 42), GroundMaterial = Enum.Material.Metal, WalkwayColor = Color3.fromRGB(35, 42, 68), WallColor = Color3.fromRGB(26, 30, 52), AccentColor = Color3.fromRGB(40, 235, 255), DecorType = "Crystal" },
-	{ Id = 9, Name = "Toxic Swamp", Origin = worldOrigin(9), ValueMult = 55, CashCost = 240000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(56, 78, 44), GroundMaterial = Enum.Material.Mud, WalkwayColor = Color3.fromRGB(74, 92, 58), WallColor = Color3.fromRGB(42, 58, 34), AccentColor = Color3.fromRGB(145, 255, 45), DecorType = "Magma" },
-	{ Id = 10, Name = "Obsidian Abyss", Origin = worldOrigin(10), ValueMult = 80, CashCost = 500000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(26, 20, 38), GroundMaterial = Enum.Material.Basalt, WalkwayColor = Color3.fromRGB(48, 36, 68), WallColor = Color3.fromRGB(32, 22, 48), AccentColor = Color3.fromRGB(175, 65, 255), DecorType = "Crystal" },
-	{ Id = 11, Name = "Golden Temple", Origin = worldOrigin(11), ValueMult = 120, CashCost = 1000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(195, 165, 82), GroundMaterial = Enum.Material.Sandstone, WalkwayColor = Color3.fromRGB(225, 195, 105), WallColor = Color3.fromRGB(140, 112, 42), AccentColor = Color3.fromRGB(255, 215, 55), DecorType = "Pillar" },
-	{ Id = 12, Name = "Coral Reef", Origin = worldOrigin(12), ValueMult = 180, CashCost = 2200000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(45, 138, 165), GroundMaterial = Enum.Material.Sand, WalkwayColor = Color3.fromRGB(75, 165, 185), WallColor = Color3.fromRGB(32, 95, 125), AccentColor = Color3.fromRGB(255, 115, 155), DecorType = "Crystal" },
-	{ Id = 13, Name = "Amethyst Peaks", Origin = worldOrigin(13), ValueMult = 260, CashCost = 4800000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(72, 42, 110), GroundMaterial = Enum.Material.Slate, WalkwayColor = Color3.fromRGB(108, 68, 155), WallColor = Color3.fromRGB(58, 32, 92), AccentColor = Color3.fromRGB(215, 110, 255), DecorType = "Crystal" },
-	{ Id = 14, Name = "Solar Forge", Origin = worldOrigin(14), ValueMult = 380, CashCost = 10000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(85, 42, 24), GroundMaterial = Enum.Material.Rock, WalkwayColor = Color3.fromRGB(130, 72, 35), WallColor = Color3.fromRGB(70, 32, 18), AccentColor = Color3.fromRGB(255, 190, 40), DecorType = "Magma" },
-	{ Id = 15, Name = "Void Rift", Origin = worldOrigin(15), ValueMult = 550, CashCost = 22000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(18, 14, 30), GroundMaterial = Enum.Material.SmoothPlastic, WalkwayColor = Color3.fromRGB(36, 26, 62), WallColor = Color3.fromRGB(22, 16, 40), AccentColor = Color3.fromRGB(155, 55, 255), DecorType = "Crystal" },
-	{ Id = 16, Name = "Candy Crater", Origin = worldOrigin(16), ValueMult = 800, CashCost = 50000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(240, 155, 200), GroundMaterial = Enum.Material.SmoothPlastic, WalkwayColor = Color3.fromRGB(255, 210, 230), WallColor = Color3.fromRGB(205, 105, 155), AccentColor = Color3.fromRGB(255, 95, 185), DecorType = "Pillar" },
-	{ Id = 17, Name = "Ancient Ruins", Origin = worldOrigin(17), ValueMult = 1200, CashCost = 110000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(110, 108, 95), GroundMaterial = Enum.Material.Cobblestone, WalkwayColor = Color3.fromRGB(145, 140, 125), WallColor = Color3.fromRGB(85, 82, 72), AccentColor = Color3.fromRGB(85, 235, 195), DecorType = "Pillar" },
-	{ Id = 18, Name = "Plasma Core", Origin = worldOrigin(18), ValueMult = 1800, CashCost = 250000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(24, 42, 62), GroundMaterial = Enum.Material.Metal, WalkwayColor = Color3.fromRGB(38, 68, 95), WallColor = Color3.fromRGB(20, 36, 56), AccentColor = Color3.fromRGB(55, 255, 215), DecorType = "Magma" },
-	{ Id = 19, Name = "Astral Realm", Origin = worldOrigin(19), ValueMult = 2800, CashCost = 600000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(28, 34, 78), GroundMaterial = Enum.Material.Granite, WalkwayColor = Color3.fromRGB(48, 58, 118), WallColor = Color3.fromRGB(22, 28, 68), AccentColor = Color3.fromRGB(145, 185, 255), DecorType = "Crystal" },
-	{ Id = 20, Name = "Omega Dimension", Origin = worldOrigin(20), ValueMult = 4500, CashCost = 1500000000, SafeZoneSize = 320, GroundColor = Color3.fromRGB(24, 14, 34), GroundMaterial = Enum.Material.Basalt, WalkwayColor = Color3.fromRGB(52, 24, 68), WallColor = Color3.fromRGB(32, 14, 48), AccentColor = Color3.fromRGB(255, 55, 195), DecorType = "Magma" },
-} :: { WorldDef }
+Config.Worlds = {} :: { WorldDef }
+for id, t in ISLAND_THEMES do
+	-- Rebalanced progression: Island 2 costs $1,800 (~5-7x Island 1 runs), scaling cleanly across 40 islands
+	local cost = if id == 1 then 0 else roundNice(1800 * math.pow(2.45, id - 2))
+	local valMult = if id == 1 then 1 else math.round(math.pow(2.25, id - 1) * 10) / 10
+	local hpMult = if id == 1 then 1 else math.round(math.pow(1.95, id - 1) * 10) / 10
+	table.insert(Config.Worlds, {
+		Id = id,
+		Name = t[1],
+		ThemePrefix = t[2],
+		Origin = worldOrigin(id),
+		ValueMult = valMult,
+		HPMult = hpMult,
+		CashCost = cost,
+		SafeZoneSize = if id == 1 then 360 else 320,
+		GroundColor = t[3],
+		GroundMaterial = t[4],
+		WalkwayColor = t[5],
+		WallColor = t[6],
+		AccentColor = t[7],
+		DecorType = t[8],
+	})
+end
+
+-- Returns themed Layer stats (unique HP, Value, Name & tinted Color) for a specific Island
+function Config.GetWorldLayer(worldId: number, layerIndex: number): MineLayer
+	local base = Config.Layers[math.clamp(math.floor(layerIndex), 1, #Config.Layers)]
+	local w = Config.Worlds[math.clamp(math.floor(worldId), 1, #Config.Worlds)]
+	if w.Id == 1 then
+		return base
+	end
+	return {
+		Index = base.Index,
+		Name = w.ThemePrefix .. " " .. base.Name,
+		HP = math.max(1, math.round(base.HP * w.HPMult)),
+		Value = math.max(1, math.round(base.Value * w.ValueMult)),
+		Weight = Config.GetBlockWeight(w.Id, base.Index),
+		Color = base.Color:Lerp(w.AccentColor, 0.28),
+		Material = base.Material,
+	}
+end
 
 ----------------------------------------------------------------------
--- Rebirth System
+-- 80 Island-Specific Shovels (2 per Island x 40 Islands)
 ----------------------------------------------------------------------
-Config.Rebirth = { MultiplierPerRebirth = 0.5 }
+Config.Shovels = {} :: { ShovelTier }
+do
+	local lvl = 0
+	for _, w in Config.Worlds do
+		for sub = 1, 2 do
+			lvl += 1
+			local name: string
+			if lvl == 1 then
+				name = "Wood Shovel"
+			elseif lvl == 2 then
+				name = "Stone Shovel"
+			elseif sub == 1 then
+				name = w.ThemePrefix .. " Spade"
+			else
+				name = w.ThemePrefix .. (w.Id >= 4 and " Drill" or " Excavator")
+			end
+			local price = if lvl == 1
+				then 0
+				elseif lvl == 2 then 85
+				else roundNice(120 * math.pow(1.62, lvl - 2))
+			local dmg = if lvl == 1
+				then 1
+				elseif lvl == 2 then 3
+				else math.max(4, math.round(2.5 * math.pow(1.44, lvl - 1)))
+			local unlocks = math.clamp(math.ceil(lvl * 0.85), 1, #Config.Layers)
+			local col = if lvl == 1
+				then Color3.fromRGB(150, 105, 60)
+				elseif lvl == 2 then Color3.fromRGB(135, 140, 150)
+				elseif sub == 1 then w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.15)
+				else w.AccentColor
+			table.insert(Config.Shovels, {
+				Level = lvl,
+				WorldId = w.Id,
+				Name = name,
+				Price = price,
+				Damage = dmg,
+				UnlocksLayer = unlocks,
+				Color = col,
+			})
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- 40 Island-Specific Backpacks (1 per Island x 40 Islands, scaled to Weight!)
+----------------------------------------------------------------------
+Config.Backpacks = {} :: { BackpackTier }
+for _, w in Config.Worlds do
+	local id = w.Id
+	local name = if id == 1 then "Starter Sack" else (w.ThemePrefix .. " Vault")
+	local price = if id == 1 then 0 else roundNice(220 * math.pow(2.35, id - 2))
+	local cap = if id == 1 then 24 else roundNice(24 * math.pow(1.32, id - 1))
+	table.insert(Config.Backpacks, {
+		Level = id,
+		WorldId = id,
+		Name = name,
+		Price = price,
+		Capacity = cap,
+		Color = id == 1 and Color3.fromRGB(145, 115, 80) or w.AccentColor,
+	})
+end
+
+----------------------------------------------------------------------
+-- 8 Balanced Jetpacks
+----------------------------------------------------------------------
+Config.Jetpacks = {
+	{ Level = 1, Name = "Starter Pack", Price = 0, MaxFuel = 1.8, UpwardSpeed = 54, GroundRechargeRate = 1.2, SafeZoneRechargeRate = 2.0, FlameColor = Color3.fromRGB(255, 130, 30), CoreColor = Color3.fromRGB(255, 240, 140), FrameColor = Color3.fromRGB(95, 102, 118), Description = "1.8s Fuel  •  Standard Lift" },
+	{ Level = 2, Name = "Turbo Pack", Price = 180, MaxFuel = 2.3, UpwardSpeed = 60, GroundRechargeRate = 1.5, SafeZoneRechargeRate = 2.5, FlameColor = Color3.fromRGB(45, 195, 255), CoreColor = Color3.fromRGB(205, 248, 255), FrameColor = Color3.fromRGB(58, 92, 135), Description = "2.3s Fuel  •  Faster Lift" },
+	{ Level = 3, Name = "Ion Thruster", Price = 1200, MaxFuel = 2.8, UpwardSpeed = 66, GroundRechargeRate = 1.8, SafeZoneRechargeRate = 3.0, FlameColor = Color3.fromRGB(70, 235, 145), CoreColor = Color3.fromRGB(210, 255, 225), FrameColor = Color3.fromRGB(48, 95, 72), Description = "2.8s Fuel  •  Quick Charge" },
+	{ Level = 4, Name = "Plasma Pack", Price = 7500, MaxFuel = 3.4, UpwardSpeed = 72, GroundRechargeRate = 2.2, SafeZoneRechargeRate = 3.6, FlameColor = Color3.fromRGB(185, 65, 255), CoreColor = Color3.fromRGB(245, 195, 255), FrameColor = Color3.fromRGB(72, 42, 105), Description = "3.4s Fuel  •  High Thrust" },
+	{ Level = 5, Name = "Quantum Jets", Price = 42000, MaxFuel = 4.0, UpwardSpeed = 78, GroundRechargeRate = 2.6, SafeZoneRechargeRate = 4.2, FlameColor = Color3.fromRGB(255, 85, 30), CoreColor = Color3.fromRGB(255, 230, 115), FrameColor = Color3.fromRGB(95, 38, 28), Description = "4.0s Fuel  •  Rapid Lift" },
+	{ Level = 6, Name = "Solar Wings", Price = 240000, MaxFuel = 4.6, UpwardSpeed = 85, GroundRechargeRate = 3.0, SafeZoneRechargeRate = 4.8, FlameColor = Color3.fromRGB(255, 210, 45), CoreColor = Color3.fromRGB(255, 252, 200), FrameColor = Color3.fromRGB(130, 102, 32), Description = "4.6s Fuel  •  Solar Boost" },
+	{ Level = 7, Name = "Astral Drive", Price = 1500000, MaxFuel = 5.2, UpwardSpeed = 92, GroundRechargeRate = 3.5, SafeZoneRechargeRate = 5.5, FlameColor = Color3.fromRGB(115, 165, 255), CoreColor = Color3.fromRGB(235, 245, 255), FrameColor = Color3.fromRGB(42, 54, 105), Description = "5.2s Fuel  •  Astral Lift" },
+	{ Level = 8, Name = "Omega Reactor", Price = 9500000, MaxFuel = 6.0, UpwardSpeed = 100, GroundRechargeRate = 4.2, SafeZoneRechargeRate = 6.5, FlameColor = Color3.fromRGB(255, 45, 130), CoreColor = Color3.fromRGB(255, 235, 150), FrameColor = Color3.fromRGB(32, 24, 42), Description = "6.0s Fuel  •  Max Lift" },
+} :: { JetpackTier }
+
+----------------------------------------------------------------------
+-- Upgrades (Cash Mult x10, Speed x8, Dig Gloves x8, Lucky Luck x6)
+----------------------------------------------------------------------
+Config.Multipliers = {
+	{ Level = 1, Name = "1x Cash (Base)", Price = 0, Multiplier = 1.0, Color = Color3.fromRGB(115, 130, 150) },
+	{ Level = 2, Name = "1.25x Cash", Price = 150, Multiplier = 1.25, Color = Color3.fromRGB(80, 210, 125) },
+	{ Level = 3, Name = "1.6x Cash", Price = 750, Multiplier = 1.6, Color = Color3.fromRGB(55, 195, 255) },
+	{ Level = 4, Name = "2.0x Cash", Price = 3500, Multiplier = 2.0, Color = Color3.fromRGB(255, 200, 45) },
+	{ Level = 5, Name = "2.6x Cash", Price = 16000, Multiplier = 2.6, Color = Color3.fromRGB(255, 120, 45) },
+	{ Level = 6, Name = "3.4x Cash", Price = 75000, Multiplier = 3.4, Color = Color3.fromRGB(190, 75, 255) },
+	{ Level = 7, Name = "4.5x Cash", Price = 350000, Multiplier = 4.5, Color = Color3.fromRGB(70, 235, 210) },
+	{ Level = 8, Name = "6.0x Cash", Price = 1600000, Multiplier = 6.0, Color = Color3.fromRGB(255, 75, 145) },
+	{ Level = 9, Name = "8.0x Cash", Price = 7500000, Multiplier = 8.0, Color = Color3.fromRGB(125, 165, 255) },
+	{ Level = 10, Name = "10.0x Cash", Price = 35000000, Multiplier = 10.0, Color = Color3.fromRGB(255, 220, 70) },
+} :: { MultiplierTier }
+
+Config.SpeedBoots = {
+	{ Level = 1, Name = "Starter Boots", Price = 0, WalkSpeed = 16, Color = Color3.fromRGB(120, 130, 145) },
+	{ Level = 2, Name = "Sprint Boots", Price = 120, WalkSpeed = 19, Color = Color3.fromRGB(90, 220, 130) },
+	{ Level = 3, Name = "Runner Boots", Price = 600, WalkSpeed = 22, Color = Color3.fromRGB(60, 190, 255) },
+	{ Level = 4, Name = "Turbo Boots", Price = 3000, WalkSpeed = 25, Color = Color3.fromRGB(255, 185, 40) },
+	{ Level = 5, Name = "Plasma Boots", Price = 15000, WalkSpeed = 28, Color = Color3.fromRGB(185, 75, 255) },
+	{ Level = 6, Name = "Solar Boots", Price = 75000, WalkSpeed = 31, Color = Color3.fromRGB(255, 105, 35) },
+	{ Level = 7, Name = "Astral Boots", Price = 380000, WalkSpeed = 34, Color = Color3.fromRGB(95, 235, 255) },
+	{ Level = 8, Name = "Omega Boots", Price = 1800000, WalkSpeed = 38, Color = Color3.fromRGB(255, 65, 180) },
+} :: { SpeedBootTier }
+
+Config.DigGloves = {
+	{ Level = 1, Name = "Bare Hands", Price = 0, SpeedMult = 1.0, Color = Color3.fromRGB(120, 130, 145) },
+	{ Level = 2, Name = "Leather Gloves", Price = 160, SpeedMult = 1.15, Color = Color3.fromRGB(165, 110, 65) },
+	{ Level = 3, Name = "Iron Grips", Price = 800, SpeedMult = 1.3, Color = Color3.fromRGB(190, 200, 215) },
+	{ Level = 4, Name = "Hydraulic Gloves", Price = 4000, SpeedMult = 1.5, Color = Color3.fromRGB(65, 195, 255) },
+	{ Level = 5, Name = "Crystal Gauntlets", Price = 20000, SpeedMult = 1.75, Color = Color3.fromRGB(95, 235, 255) },
+	{ Level = 6, Name = "Magma Gauntlets", Price = 100000, SpeedMult = 2.0, Color = Color3.fromRGB(255, 95, 30) },
+	{ Level = 7, Name = "Void Claws", Price = 500000, SpeedMult = 2.3, Color = Color3.fromRGB(175, 65, 255) },
+	{ Level = 8, Name = "Omega Cyberhands", Price = 2500000, SpeedMult = 2.7, Color = Color3.fromRGB(255, 65, 185) },
+} :: { DigGloveTier }
+
+Config.LuckyUpgrades = {
+	{ Level = 1, Name = "Base Luck", Price = 0, BonusMult = 1.0, Color = Color3.fromRGB(120, 130, 145) },
+	{ Level = 2, Name = "Clover Charm (+25%)", Price = 300, BonusMult = 1.25, Color = Color3.fromRGB(75, 220, 120) },
+	{ Level = 3, Name = "Golden Horseshoe (+55%)", Price = 2200, BonusMult = 1.55, Color = Color3.fromRGB(255, 205, 45) },
+	{ Level = 4, Name = "Crystal Dice (+90%)", Price = 18000, BonusMult = 1.9, Color = Color3.fromRGB(75, 220, 255) },
+	{ Level = 5, Name = "Astral Fortune (+135%)", Price = 140000, BonusMult = 2.35, Color = Color3.fromRGB(190, 80, 255) },
+	{ Level = 6, Name = "Omega Jackpot (+200%)", Price = 1200000, BonusMult = 3.0, Color = Color3.fromRGB(255, 65, 165) },
+} :: { LuckyTier }
+
+Config.BoostItems = {
+	{ Id = "Cash2x_3m", Name = "2x Cash Boost (3m)", Description = "Double sell payouts for 3 minutes", Price = 350, Color = Color3.fromRGB(255, 205, 45) },
+	{ Id = "DigSpeed2x_3m", Name = "2x Dig Speed (3m)", Description = "Swing twice as fast for 3 minutes", Price = 280, Color = Color3.fromRGB(65, 210, 255) },
+	{ Id = "FloodShield", Name = "Flood Shield (1 Round)", Description = "Saves 50% of Backpack if washed away", Price = 200, Color = Color3.fromRGB(70, 235, 145) },
+} :: { BoostItemDef }
+
+----------------------------------------------------------------------
+-- Powerful Rebirth Overhaul & Rebirth Perks Shop (NO Island Locks!)
+----------------------------------------------------------------------
+Config.Rebirth = {
+	MultiplierPerRebirth = 1.0, -- +100% permanent Cash Multiplier per Rebirth!
+	DamagePerRebirth = 0.35, -- +35% permanent Dig Damage per Rebirth!
+	RaceDiamondsPerRebirth = 3, -- +3 bonus Diamonds on every Race finish!
+	TokensPerRebirth = 1,
+}
+
+Config.RebirthPerks = {
+	{ Id = "ExtraPetSlots", Name = "Extra Pet Slot", Description = "+1 Active Land & Race Pet Slot (up to 8!)", MaxLevel = 4, TokenCost = 1, Color = Color3.fromRGB(185, 85, 255) },
+	{ Id = "AutoCollect", Name = "Auto-Collect Land", Description = "Automatically banks Land Pet Cash every 5s", MaxLevel = 1, TokenCost = 2, Color = Color3.fromRGB(65, 225, 115) },
+	{ Id = "CritChance", Name = "Critical Mastery", Description = "+5% Critical Dig Chance per level (2x DMG)", MaxLevel = 5, TokenCost = 1, Color = Color3.fromRGB(255, 205, 45) },
+	{ Id = "JetpackRecharge", Name = "Turbo Recharge", Description = "+25% Faster Jetpack Fuel Recharge per level", MaxLevel = 5, TokenCost = 1, Color = Color3.fromRGB(55, 195, 255) },
+} :: { RebirthPerkDef }
+
+function Config.GetRebirthPerk(perkId: string): RebirthPerkDef?
+	for _, p in Config.RebirthPerks do
+		if p.Id == perkId then
+			return p
+		end
+	end
+	return nil
+end
 
 function Config.GetRebirthCost(currentRebirths: number): number
 	local r = math.max(0, math.floor(currentRebirths))
 	if r == 0 then
-		return 2500
+		return 5000
 	elseif r == 1 then
-		return 10000
+		return 25000
 	elseif r == 2 then
-		return 35000
+		return 120000
 	end
-	return math.round(35000 * (2.6 ^ (r - 2)))
+	return roundNice(120000 * math.pow(3.5, r - 2))
 end
 
 ----------------------------------------------------------------------
--- Periodic Special Flood Events
+-- Special Flood Events
 ----------------------------------------------------------------------
 Config.SpecialEvents = {
-	Normal = { Key = "Normal", Title = "STANDARD ROUND", Subtitle = "Mine deep and escape the flood!", WaterColor = Color3.fromRGB(0, 175, 255), ValueMult = 1.0, DigSpeedMult = 1.0, RiseSpeedMult = 1.0, DigDuration = 60, LuckyChance = 0.03 },
-	GoldRush = { Key = "GoldRush", Title = "GOLD RUSH FLOOD!", Subtitle = "2x Block Values & Extra Lucky Blocks!", WaterColor = Color3.fromRGB(255, 200, 35), ValueMult = 2.0, DigSpeedMult = 1.0, RiseSpeedMult = 1.0, DigDuration = 60, LuckyChance = 0.10 },
-	LavaSurge = { Key = "LavaSurge", Title = "LAVA SURGE!", Subtitle = "2.5x Block Values — Lava Rises 25% Faster!", WaterColor = Color3.fromRGB(255, 60, 15), ValueMult = 2.5, DigSpeedMult = 1.0, RiseSpeedMult = 1.25, DigDuration = 60, LuckyChance = 0.05 },
-	MegaFrenzy = { Key = "MegaFrenzy", Title = "MEGA DIG FRENZY!", Subtitle = "Longer Dig Phase, 1.5x Dig Speed & Bonus Lucky Blocks!", WaterColor = Color3.fromRGB(165, 70, 255), ValueMult = 1.25, DigSpeedMult = 1.5, RiseSpeedMult = 1.0, DigDuration = 80, LuckyChance = 0.10 },
+	Normal = { Key = "Normal", Title = "Normal Round", Subtitle = "", WaterColor = Color3.fromRGB(30, 145, 255), ValueMult = 1.0, DigSpeedMult = 1.0, RiseSpeedMult = 1.0, DigDuration = 60, LuckyChance = 0.025 },
+	GoldRush = { Key = "GoldRush", Title = "GOLD RUSH FLOOD!", Subtitle = "2x Block Value + Extra Lucky Blocks!", WaterColor = Color3.fromRGB(255, 205, 35), ValueMult = 2.0, DigSpeedMult = 1.0, RiseSpeedMult = 1.0, DigDuration = 60, LuckyChance = 0.085 },
+	LavaSurge = { Key = "LavaSurge", Title = "LAVA SURGE!", Subtitle = "2.5x Block Value — Faster Rising Lava!", WaterColor = Color3.fromRGB(255, 70, 20), ValueMult = 2.5, DigSpeedMult = 1.0, RiseSpeedMult = 1.25, DigDuration = 55, LuckyChance = 0.04 },
+	MegaFrenzy = { Key = "MegaFrenzy", Title = "MEGA DIG FRENZY!", Subtitle = "1.5x Dig Speed + Longer Round + Lucky Blocks!", WaterColor = Color3.fromRGB(165, 65, 255), ValueMult = 1.25, DigSpeedMult = 1.5, RiseSpeedMult = 0.9, DigDuration = 75, LuckyChance = 0.075 },
 } :: { [string]: SpecialEventDef }
-
-Config.SpecialEventCycle = { "GoldRush", "LavaSurge", "MegaFrenzy" }
 
 ----------------------------------------------------------------------
 -- 10 Shovel Skins & 10 Jetpack Skins
 ----------------------------------------------------------------------
 Config.ShovelSkins = {
-	{ Id = "Classic", Name = "Classic", Price = 0, RebirthReq = 0, PrimaryColor = Color3.fromRGB(180, 180, 185), AccentColor = Color3.fromRGB(220, 220, 225), HandleColor = Color3.fromRGB(110, 75, 45), Material = Enum.Material.Metal, NeonAccent = false },
-	{ Id = "NeonCyber", Name = "Neon Cyber", Price = 200, RebirthReq = 0, PrimaryColor = Color3.fromRGB(30, 220, 255), AccentColor = Color3.fromRGB(140, 250, 255), HandleColor = Color3.fromRGB(22, 28, 42), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "Emerald", Name = "Emerald Glow", Price = 450, RebirthReq = 0, PrimaryColor = Color3.fromRGB(45, 230, 120), AccentColor = Color3.fromRGB(170, 255, 195), HandleColor = Color3.fromRGB(26, 48, 34), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "Magma", Name = "Magma Forge", Price = 900, RebirthReq = 0, PrimaryColor = Color3.fromRGB(255, 85, 20), AccentColor = Color3.fromRGB(255, 210, 50), HandleColor = Color3.fromRGB(36, 22, 22), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "Frost", Name = "Frost Crystal", Price = 2000, RebirthReq = 1, PrimaryColor = Color3.fromRGB(130, 235, 255), AccentColor = Color3.fromRGB(230, 250, 255), HandleColor = Color3.fromRGB(60, 105, 145), Material = Enum.Material.Ice, NeonAccent = true },
-	{ Id = "ToxicAcid", Name = "Toxic Acid", Price = 4000, RebirthReq = 0, PrimaryColor = Color3.fromRGB(155, 255, 45), AccentColor = Color3.fromRGB(225, 255, 150), HandleColor = Color3.fromRGB(32, 42, 26), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "SakuraNeon", Name = "Sakura Neon", Price = 6500, RebirthReq = 0, PrimaryColor = Color3.fromRGB(255, 115, 195), AccentColor = Color3.fromRGB(255, 215, 240), HandleColor = Color3.fromRGB(68, 32, 56), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "SolarGold", Name = "Solar Gold", Price = 12000, RebirthReq = 2, PrimaryColor = Color3.fromRGB(255, 210, 45), AccentColor = Color3.fromRGB(255, 248, 175), HandleColor = Color3.fromRGB(68, 52, 20), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "Galaxy", Name = "Galaxy Star", Price = 25000, RebirthReq = 3, PrimaryColor = Color3.fromRGB(165, 55, 255), AccentColor = Color3.fromRGB(255, 95, 215), HandleColor = Color3.fromRGB(20, 16, 38), Material = Enum.Material.Neon, NeonAccent = true },
-	{ Id = "OmegaVoid", Name = "Omega Void", Price = 75000, RebirthReq = 5, PrimaryColor = Color3.fromRGB(255, 45, 125), AccentColor = Color3.fromRGB(85, 245, 255), HandleColor = Color3.fromRGB(16, 12, 24), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "Classic", Name = "Classic", Price = 0, RebirthReq = 0, PrimaryColor = Color3.fromRGB(170, 175, 185), AccentColor = Color3.fromRGB(220, 225, 235), HandleColor = Color3.fromRGB(115, 78, 45), Material = Enum.Material.Metal, NeonAccent = false },
+	{ Id = "NeonCyber", Name = "Neon Cyber", Price = 800, RebirthReq = 0, PrimaryColor = Color3.fromRGB(30, 235, 255), AccentColor = Color3.fromRGB(255, 45, 165), HandleColor = Color3.fromRGB(22, 26, 38), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "Magma", Name = "Magma", Price = 2500, RebirthReq = 0, PrimaryColor = Color3.fromRGB(255, 85, 20), AccentColor = Color3.fromRGB(255, 215, 50), HandleColor = Color3.fromRGB(40, 22, 22), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "Frost", Name = "Frost", Price = 8000, RebirthReq = 0, PrimaryColor = Color3.fromRGB(130, 235, 255), AccentColor = Color3.fromRGB(235, 250, 255), HandleColor = Color3.fromRGB(48, 88, 128), Material = Enum.Material.Ice, NeonAccent = true },
+	{ Id = "Emerald", Name = "Emerald Edge", Price = 25000, RebirthReq = 0, PrimaryColor = Color3.fromRGB(45, 245, 130), AccentColor = Color3.fromRGB(200, 255, 220), HandleColor = Color3.fromRGB(24, 58, 38), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "Toxic", Name = "Toxic Acid", Price = 75000, RebirthReq = 0, PrimaryColor = Color3.fromRGB(155, 255, 45), AccentColor = Color3.fromRGB(235, 255, 145), HandleColor = Color3.fromRGB(36, 48, 24), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "RoyalGold", Name = "Royal Gold", Price = 220000, RebirthReq = 1, PrimaryColor = Color3.fromRGB(255, 210, 45), AccentColor = Color3.fromRGB(255, 250, 195), HandleColor = Color3.fromRGB(68, 22, 32), Material = Enum.Material.Foil, NeonAccent = true },
+	{ Id = "SolarFlare", Name = "Solar Flare", Price = 650000, RebirthReq = 2, PrimaryColor = Color3.fromRGB(255, 165, 30), AccentColor = Color3.fromRGB(255, 245, 150), HandleColor = Color3.fromRGB(62, 28, 18), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "Galaxy", Name = "Galaxy", Price = 2000000, RebirthReq = 3, PrimaryColor = Color3.fromRGB(155, 65, 255), AccentColor = Color3.fromRGB(70, 210, 255), HandleColor = Color3.fromRGB(20, 16, 42), Material = Enum.Material.Neon, NeonAccent = true },
+	{ Id = "OmegaPrism", Name = "Omega Prism", Price = 8000000, RebirthReq = 5, PrimaryColor = Color3.fromRGB(255, 60, 210), AccentColor = Color3.fromRGB(75, 245, 255), HandleColor = Color3.fromRGB(18, 14, 30), Material = Enum.Material.Neon, NeonAccent = true },
 } :: { ShovelSkinDef }
 
 Config.JetpackSkins = {
 	{ Id = "Classic", Name = "Classic", Price = 0, RebirthReq = 0, FlameColor = Color3.fromRGB(255, 130, 30), CoreColor = Color3.fromRGB(255, 240, 140), FrameColor = Color3.fromRGB(95, 102, 118) },
-	{ Id = "EmeraldFlame", Name = "Emerald Flame", Price = 250, RebirthReq = 0, FlameColor = Color3.fromRGB(40, 235, 115), CoreColor = Color3.fromRGB(190, 255, 210), FrameColor = Color3.fromRGB(32, 85, 52) },
-	{ Id = "CyberBlue", Name = "Cyber Pulse", Price = 550, RebirthReq = 0, FlameColor = Color3.fromRGB(40, 205, 255), CoreColor = Color3.fromRGB(210, 250, 255), FrameColor = Color3.fromRGB(28, 52, 92) },
-	{ Id = "PlasmaViolet", Name = "Plasma Violet", Price = 1000, RebirthReq = 0, FlameColor = Color3.fromRGB(185, 55, 255), CoreColor = Color3.fromRGB(250, 185, 255), FrameColor = Color3.fromRGB(62, 30, 95) },
-	{ Id = "FrostNova", Name = "Frost Nova", Price = 2500, RebirthReq = 1, FlameColor = Color3.fromRGB(85, 225, 255), CoreColor = Color3.fromRGB(240, 252, 255), FrameColor = Color3.fromRGB(85, 135, 175) },
-	{ Id = "ToxicJet", Name = "Toxic Flare", Price = 4800, RebirthReq = 0, FlameColor = Color3.fromRGB(150, 255, 45), CoreColor = Color3.fromRGB(230, 255, 165), FrameColor = Color3.fromRGB(48, 68, 32) },
-	{ Id = "SakuraJet", Name = "Sakura Boost", Price = 7500, RebirthReq = 0, FlameColor = Color3.fromRGB(255, 105, 195), CoreColor = Color3.fromRGB(255, 225, 245), FrameColor = Color3.fromRGB(95, 42, 74) },
-	{ Id = "InfernoJet", Name = "Inferno Core", Price = 14000, RebirthReq = 2, FlameColor = Color3.fromRGB(255, 65, 20), CoreColor = Color3.fromRGB(255, 220, 65), FrameColor = Color3.fromRGB(78, 26, 22) },
-	{ Id = "VoidGold", Name = "Void Gold", Price = 30000, RebirthReq = 3, FlameColor = Color3.fromRGB(255, 200, 35), CoreColor = Color3.fromRGB(255, 250, 180), FrameColor = Color3.fromRGB(36, 30, 22) },
-	{ Id = "OmegaPrism", Name = "Omega Prism", Price = 85000, RebirthReq = 5, FlameColor = Color3.fromRGB(255, 45, 155), CoreColor = Color3.fromRGB(100, 250, 255), FrameColor = Color3.fromRGB(22, 18, 36) },
+	{ Id = "EmeraldFlame", Name = "Emerald Flame", Price = 700, RebirthReq = 0, FlameColor = Color3.fromRGB(50, 235, 120), CoreColor = Color3.fromRGB(210, 255, 225), FrameColor = Color3.fromRGB(38, 86, 56) },
+	{ Id = "PlasmaViolet", Name = "Plasma Violet", Price = 2200, RebirthReq = 0, FlameColor = Color3.fromRGB(185, 65, 255), CoreColor = Color3.fromRGB(245, 200, 255), FrameColor = Color3.fromRGB(68, 36, 102) },
+	{ Id = "FrostNova", Name = "Frost Nova", Price = 7000, RebirthReq = 0, FlameColor = Color3.fromRGB(95, 225, 255), CoreColor = Color3.fromRGB(235, 250, 255), FrameColor = Color3.fromRGB(58, 105, 138) },
+	{ Id = "CrimsonJet", Name = "Crimson Jet", Price = 22000, RebirthReq = 0, FlameColor = Color3.fromRGB(255, 45, 65), CoreColor = Color3.fromRGB(255, 195, 200), FrameColor = Color3.fromRGB(85, 22, 30) },
+	{ Id = "CyberPulse", Name = "Cyber Pulse", Price = 70000, RebirthReq = 0, FlameColor = Color3.fromRGB(40, 240, 255), CoreColor = Color3.fromRGB(255, 70, 205), FrameColor = Color3.fromRGB(24, 30, 48) },
+	{ Id = "ToxicThruster", Name = "Toxic Thruster", Price = 200000, RebirthReq = 1, FlameColor = Color3.fromRGB(145, 255, 45), CoreColor = Color3.fromRGB(235, 255, 165), FrameColor = Color3.fromRGB(38, 56, 28) },
+	{ Id = "SolarNova", Name = "Solar Nova", Price = 600000, RebirthReq = 2, FlameColor = Color3.fromRGB(255, 195, 35), CoreColor = Color3.fromRGB(255, 252, 200), FrameColor = Color3.fromRGB(115, 72, 22) },
+	{ Id = "VoidGold", Name = "Void Gold", Price = 1800000, RebirthReq = 3, FlameColor = Color3.fromRGB(255, 210, 45), CoreColor = Color3.fromRGB(165, 70, 255), FrameColor = Color3.fromRGB(28, 20, 42) },
+	{ Id = "OmegaHyper", Name = "Omega Hyper", Price = 7000000, RebirthReq = 5, FlameColor = Color3.fromRGB(255, 55, 195), CoreColor = Color3.fromRGB(70, 245, 255), FrameColor = Color3.fromRGB(22, 14, 34) },
 } :: { JetpackSkinDef }
 
 ----------------------------------------------------------------------
 -- Playtime Rewards & Challenges
 ----------------------------------------------------------------------
 Config.PlaytimeRewards = {
-	{ Index = 1, Seconds = 120, Label = "2m", Cash = 100, BoostSeconds = 0 },
-	{ Index = 2, Seconds = 300, Label = "5m", Cash = 300, BoostSeconds = 0 },
-	{ Index = 3, Seconds = 600, Label = "10m", Cash = 750, BoostSeconds = 60 },
-	{ Index = 4, Seconds = 900, Label = "15m", Cash = 1800, BoostSeconds = 0 },
-	{ Index = 5, Seconds = 1500, Label = "25m", Cash = 4500, BoostSeconds = 120 },
-	{ Index = 6, Seconds = 2400, Label = "40m", Cash = 12000, BoostSeconds = 180 },
+	{ Index = 1, Seconds = 120, Label = "2m", Cash = 150, BoostSeconds = 0 },
+	{ Index = 2, Seconds = 300, Label = "5m", Cash = 450, BoostSeconds = 0 },
+	{ Index = 3, Seconds = 600, Label = "10m", Cash = 1200, BoostSeconds = 60 },
+	{ Index = 4, Seconds = 900, Label = "15m", Cash = 3200, BoostSeconds = 0 },
+	{ Index = 5, Seconds = 1500, Label = "25m", Cash = 8500, BoostSeconds = 120 },
+	{ Index = 6, Seconds = 2400, Label = "40m", Cash = 24000, BoostSeconds = 180 },
 } :: { PlaytimeRewardDef }
 
 Config.ChallengePool = {
-	{ Type = "DigBlocks", LabelFormat = "Dig %d Blocks", BaseTarget = 40, BaseReward = 150 },
-	{ Type = "SurviveFloods", LabelFormat = "Survive %d Floods", BaseTarget = 2, BaseReward = 250 },
-	{ Type = "SellCash", LabelFormat = "Sell $%d Worth of Ore", BaseTarget = 500, BaseReward = 300 },
-	{ Type = "LuckyBlocks", LabelFormat = "Break %d Lucky Blocks", BaseTarget = 2, BaseReward = 400 },
+	{ Type = "DigBlocks", LabelFormat = "Dig %d Blocks", BaseTarget = 40, BaseReward = 200 },
+	{ Type = "SurviveFloods", LabelFormat = "Survive %d Floods", BaseTarget = 2, BaseReward = 350 },
+	{ Type = "SellCash", LabelFormat = "Sell $%d Worth of Ore", BaseTarget = 600, BaseReward = 400 },
+	{ Type = "LuckyBlocks", LabelFormat = "Break %d Lucky Blocks", BaseTarget = 2, BaseReward = 550 },
 } :: { ChallengeTemplate }
 
 ----------------------------------------------------------------------
--- 6 Eggs & 21 Species Pets (Nerfed AFK/Offline Income for Active-Dig Balance)
+-- 40 Island-Specific Eggs & 120 Unique Island-Tier Pets
 ----------------------------------------------------------------------
 Config.RarityColors = {
 	Common = Color3.fromRGB(185, 195, 210),
@@ -391,83 +534,110 @@ Config.RarityColors = {
 	Mythic = Color3.fromRGB(255, 55, 115),
 } :: { [string]: Color3 }
 
-Config.Pets = {
-	-- Basic Egg
-	Mole = { Id = "Mole", Name = "Mole", Species = "Mole", Rarity = "Common", CashPerSec = 1, BodyColor = Color3.fromRGB(130, 92, 62), AccentColor = Color3.fromRGB(235, 185, 165), NeonGlow = false },
-	Crab = { Id = "Crab", Name = "Crab", Species = "Crab", Rarity = "Common", CashPerSec = 2, BodyColor = Color3.fromRGB(230, 80, 60), AccentColor = Color3.fromRGB(255, 165, 120), NeonGlow = false },
-	Fox = { Id = "Fox", Name = "Fox", Species = "Fox", Rarity = "Uncommon", CashPerSec = 3, BodyColor = Color3.fromRGB(240, 125, 40), AccentColor = Color3.fromRGB(250, 245, 235), NeonGlow = false },
-	GoldenMole = { Id = "GoldenMole", Name = "Golden Mole", Species = "Mole", Rarity = "Rare", CashPerSec = 6, BodyColor = Color3.fromRGB(255, 205, 45), AccentColor = Color3.fromRGB(255, 245, 155), NeonGlow = true },
-	-- Forest Egg
-	MossTurtle = { Id = "MossTurtle", Name = "Moss Turtle", Species = "Turtle", Rarity = "Common", CashPerSec = 4, BodyColor = Color3.fromRGB(70, 165, 85), AccentColor = Color3.fromRGB(140, 220, 110), NeonGlow = false },
-	JungleParrot = { Id = "JungleParrot", Name = "Jungle Parrot", Species = "Bird", Rarity = "Uncommon", CashPerSec = 7, BodyColor = Color3.fromRGB(245, 65, 75), AccentColor = Color3.fromRGB(255, 215, 50), NeonGlow = false },
-	EmeraldBear = { Id = "EmeraldBear", Name = "Emerald Bear", Species = "Golem", Rarity = "Rare", CashPerSec = 12, BodyColor = Color3.fromRGB(45, 195, 110), AccentColor = Color3.fromRGB(145, 255, 180), NeonGlow = true },
-	-- Crystal Egg
-	CrystalGolem = { Id = "CrystalGolem", Name = "Crystal Golem", Species = "Golem", Rarity = "Rare", CashPerSec = 14, BodyColor = Color3.fromRGB(75, 215, 255), AccentColor = Color3.fromRGB(180, 110, 255), NeonGlow = true },
-	FrostOwl = { Id = "FrostOwl", Name = "Frost Owl", Species = "Bird", Rarity = "Epic", CashPerSec = 24, BodyColor = Color3.fromRGB(165, 235, 255), AccentColor = Color3.fromRGB(240, 250, 255), NeonGlow = true },
-	PrismDragon = { Id = "PrismDragon", Name = "Prism Dragon", Species = "Dragon", Rarity = "Legendary", CashPerSec = 42, BodyColor = Color3.fromRGB(95, 240, 255), AccentColor = Color3.fromRGB(255, 85, 220), NeonGlow = true },
-	-- Magma Egg
-	LavaSlime = { Id = "LavaSlime", Name = "Lava Slime", Species = "Slime", Rarity = "Epic", CashPerSec = 32, BodyColor = Color3.fromRGB(255, 95, 25), AccentColor = Color3.fromRGB(255, 225, 65), NeonGlow = true },
-	MagmaHound = { Id = "MagmaHound", Name = "Magma Hound", Species = "Fox", Rarity = "Legendary", CashPerSec = 55, BodyColor = Color3.fromRGB(45, 24, 28), AccentColor = Color3.fromRGB(255, 70, 25), NeonGlow = true },
-	InfernoPhoenix = { Id = "InfernoPhoenix", Name = "Inferno Phoenix", Species = "Dragon", Rarity = "Mythic", CashPerSec = 95, BodyColor = Color3.fromRGB(255, 50, 80), AccentColor = Color3.fromRGB(255, 225, 60), NeonGlow = true },
-	-- Void Egg
-	VoidBat = { Id = "VoidBat", Name = "Void Bat", Species = "Dragon", Rarity = "Epic", CashPerSec = 48, BodyColor = Color3.fromRGB(68, 38, 115), AccentColor = Color3.fromRGB(185, 95, 255), NeonGlow = true },
-	ShadowPanther = { Id = "ShadowPanther", Name = "Shadow Panther", Species = "Fox", Rarity = "Legendary", CashPerSec = 78, BodyColor = Color3.fromRGB(28, 22, 42), AccentColor = Color3.fromRGB(155, 75, 255), NeonGlow = true },
-	AbyssalKraken = { Id = "AbyssalKraken", Name = "Abyssal Kraken", Species = "Crab", Rarity = "Mythic", CashPerSec = 135, BodyColor = Color3.fromRGB(45, 25, 95), AccentColor = Color3.fromRGB(65, 235, 255), NeonGlow = true },
-	-- Omega Egg
-	StarJelly = { Id = "StarJelly", Name = "Star Jelly", Species = "Slime", Rarity = "Epic", CashPerSec = 75, BodyColor = Color3.fromRGB(125, 165, 255), AccentColor = Color3.fromRGB(235, 245, 255), NeonGlow = true },
-	SolarHawk = { Id = "SolarHawk", Name = "Solar Hawk", Species = "Bird", Rarity = "Legendary", CashPerSec = 115, BodyColor = Color3.fromRGB(255, 195, 40), AccentColor = Color3.fromRGB(255, 245, 175), NeonGlow = true },
-	CyberWolf = { Id = "CyberWolf", Name = "Cyber Wolf", Species = "Fox", Rarity = "Legendary", CashPerSec = 140, BodyColor = Color3.fromRGB(32, 42, 68), AccentColor = Color3.fromRGB(45, 235, 255), NeonGlow = true },
-	AstralUnicorn = { Id = "AstralUnicorn", Name = "Astral Unicorn", Species = "Golem", Rarity = "Mythic", CashPerSec = 190, BodyColor = Color3.fromRGB(240, 235, 255), AccentColor = Color3.fromRGB(255, 95, 220), NeonGlow = true },
-	OmegaTitan = { Id = "OmegaTitan", Name = "Omega Titan", Species = "Dragon", Rarity = "Mythic", CashPerSec = 260, BodyColor = Color3.fromRGB(255, 45, 140), AccentColor = Color3.fromRGB(80, 245, 255), NeonGlow = true },
-} :: { [string]: PetDef }
+Config.Pets = {} :: { [string]: PetDef }
+Config.Eggs = {} :: { EggDef }
 
-Config.Eggs = {
-	{ Id = "BasicEgg", Name = "Basic Egg", Price = 150, EggColor = Color3.fromRGB(235, 200, 130), AccentColor = Color3.fromRGB(145, 105, 60), Pool = { { PetId = "Mole", Weight = 45 }, { PetId = "Crab", Weight = 30 }, { PetId = "Fox", Weight = 18 }, { PetId = "GoldenMole", Weight = 7 } } },
-	{ Id = "ForestEgg", Name = "Forest Egg", Price = 500, EggColor = Color3.fromRGB(85, 210, 115), AccentColor = Color3.fromRGB(40, 135, 70), Pool = { { PetId = "MossTurtle", Weight = 55 }, { PetId = "JungleParrot", Weight = 32 }, { PetId = "EmeraldBear", Weight = 13 } } },
-	{ Id = "CrystalEgg", Name = "Crystal Egg", Price = 1800, EggColor = Color3.fromRGB(80, 225, 255), AccentColor = Color3.fromRGB(165, 90, 255), Pool = { { PetId = "CrystalGolem", Weight = 55 }, { PetId = "FrostOwl", Weight = 32 }, { PetId = "PrismDragon", Weight = 13 } } },
-	{ Id = "MagmaEgg", Name = "Magma Egg", Price = 7500, EggColor = Color3.fromRGB(255, 85, 25), AccentColor = Color3.fromRGB(255, 215, 55), Pool = { { PetId = "LavaSlime", Weight = 58 }, { PetId = "MagmaHound", Weight = 30 }, { PetId = "InfernoPhoenix", Weight = 12 } } },
-	{ Id = "VoidEgg", Name = "Void Egg", Price = 35000, EggColor = Color3.fromRGB(135, 55, 235), AccentColor = Color3.fromRGB(65, 225, 255), Pool = { { PetId = "VoidBat", Weight = 58 }, { PetId = "ShadowPanther", Weight = 30 }, { PetId = "AbyssalKraken", Weight = 12 } } },
-	{ Id = "OmegaEgg", Name = "Omega Egg", Price = 180000, EggColor = Color3.fromRGB(255, 55, 175), AccentColor = Color3.fromRGB(255, 225, 85), Pool = { { PetId = "StarJelly", Weight = 42 }, { PetId = "SolarHawk", Weight = 26 }, { PetId = "CyberWolf", Weight = 18 }, { PetId = "AstralUnicorn", Weight = 10 }, { PetId = "OmegaTitan", Weight = 4 } } },
-} :: { EggDef }
+do
+	local speciesCycle = {
+		{ "Mole", "Fox", "Dragon" },
+		{ "Turtle", "Bird", "Golem" },
+		{ "Crab", "Slime", "Dragon" },
+		{ "Mole", "Bird", "Golem" },
+	}
+	local tierSuffix = { "Cub", "Guardian", "Titan" }
+	for _, w in Config.Worlds do
+		local id = w.Id
+		local eggId = "Egg_W" .. tostring(id)
+		local eggPrice = if id == 1 then 350 else roundNice(350 * math.pow(2.35, id - 1))
+		local baseCps = if id == 1 then 2 else math.max(3, math.round(2 * math.pow(1.65, id - 1)))
+		local spSet = speciesCycle[((id - 1) % #speciesCycle) + 1]
+		local rarities = if id <= 3
+			then { "Common", "Rare", "Epic" }
+			elseif id <= 12 then { "Uncommon", "Epic", "Legendary" }
+			else { "Rare", "Legendary", "Mythic" }
+
+		local pool: { EggPoolEntry } = {}
+		local weights = { 62, 28, 10 }
+		local cpsMults = { 1, 2.2, 5.0 }
+
+		for tier = 1, 3 do
+			local petId = string.format("Pet_W%d_%d", id, tier)
+			local petName = string.format("%s %s", w.ThemePrefix, tier == 1 and spSet[1] or (tier == 2 and spSet[2] or (spSet[3] .. " " .. tierSuffix[3])))
+			local bodyCol = tier == 1 and w.GroundColor:Lerp(w.AccentColor, 0.35)
+				or (tier == 2 and w.AccentColor or w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.25))
+			local accCol = tier == 3 and Color3.fromRGB(255, 235, 110) or w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.4)
+			Config.Pets[petId] = {
+				Id = petId,
+				WorldId = id,
+				Name = petName,
+				Species = spSet[tier],
+				Rarity = rarities[tier],
+				CashPerSec = math.max(1, math.round(baseCps * cpsMults[tier])),
+				BodyColor = bodyCol,
+				AccentColor = accCol,
+				NeonGlow = tier >= 2,
+			}
+			table.insert(pool, { PetId = petId, Weight = weights[tier] })
+		end
+
+		table.insert(Config.Eggs, {
+			Id = eggId,
+			WorldId = id,
+			Name = w.ThemePrefix .. " Egg",
+			Price = eggPrice,
+			EggColor = w.GroundColor:Lerp(w.AccentColor, 0.45),
+			AccentColor = w.AccentColor,
+			Pool = pool,
+		})
+	end
+end
 
 Config.PetSystem = {
-	MaxInventory = 40,
+	MaxInventory = 60,
 	BaseLandSlots = 4,
 	MaxLandSlots = 8,
-	SlotUpgradeCosts = { [5] = 400, [6] = 1500, [7] = 5000, [8] = 18000 } :: { [number]: number },
+	SlotUpgradeCosts = {
+		[5] = 2500,
+		[6] = 15000,
+		[7] = 85000,
+		[8] = 450000,
+	} :: { [number]: number },
 	OfflineMaxHours = 12,
-	OfflineEfficiency = 0.25, -- 25% offline efficiency so active digging stays primary
+	OfflineEfficiency = 0.25,
 }
 
 ----------------------------------------------------------------------
--- Pet Diamond Upgrades, Speed Race Event & Secure Trading (Update 4B)
+-- Pet Diamond Upgrades, Faster 8-Pet Race & Secure Trading
 ----------------------------------------------------------------------
 Config.PetUpgrades = {
 	MaxLevel = 10,
 	SellBonusPerLevel = 0.05, -- +5% Sell Cash per level
-	SpeedBonusPerLevel = 0.03, -- +3% WalkSpeed per level
+	SpeedBonusPerLevel = 0.035, -- +3.5% WalkSpeed per level
 	DigBonusPerLevel = 0.04, -- +4% Dig Speed per level
-	MaxTotalSellBonus = 3.0, -- cap +300%
-	MaxTotalSpeedBonus = 0.60, -- cap +60% so movement stays controllable
-	MaxTotalDigBonus = 1.20, -- cap +120%
+	MaxTotalSellBonus = 4.0, -- cap +400%
+	MaxTotalSpeedBonus = 0.80, -- normal plaza cap +80%
+	MaxRaceSpeedBonus = 1.60, -- race track cap +160% with 8 pets flying!
+	MaxTotalDigBonus = 1.40, -- cap +140%
 }
 
 function Config.GetPetUpgradeCost(currentLevel: number): number
-	return 2 + math.max(0, math.floor(currentLevel)) * 2 -- 2, 4, 6, ... 20 Diamonds
+	return 2 + math.max(0, math.floor(currentLevel)) * 2
 end
 
 Config.Race = {
-	IntervalSeconds = 120, -- every 2 minutes
+	IntervalSeconds = 120,
 	JoinDuration = 15,
-	MaxRaceDuration = 75,
+	MaxRaceDuration = 40, -- Punchy, exciting 20-35s sprint!
 	Origin = Vector3.new(-1000, 20, 0),
-	TrackLength = 1150, -- 2.75x longer track with 7 checkpoints & speed strips
+	TrackLength = 600,
 	TrackWidth = 48,
+	BaseRaceSpeedBonus = 14, -- Extra sprint speed during races!
+	SpeedStripBoost = 16, -- Temporary burst on green neon speed strips
 	Rewards = {
-		First = 10,
-		Second = 5,
-		Third = 3,
-		Participation = 1,
+		First = 25,
+		Second = 15,
+		Third = 10,
+		Participation = 5,
 	},
 }
 
@@ -480,13 +650,13 @@ Config.Trade = {
 -- Mine, Digging, Jetpack, Shop, Flood, Sounds & Remotes
 ----------------------------------------------------------------------
 Config.Mine = {
-	GridSize = 16, -- Massive 16x16 pit (on-demand spawned for 60 FPS)
+	GridSize = 16,
 	BlockSize = 6,
-	RowsPerLayer = 5, -- 5 rows x 10 layers = 50 rows (300 studs) deep!
+	RowsPerLayer = 5,
 	SurfaceY = 0,
 	WallThickness = 4,
 	SafeZoneSize = 360,
-	LuckyHPMultiplier = 5, -- Lucky Blocks are 5x tougher than normal blocks in their layer
+	LuckyHPMultiplier = 5,
 }
 
 Config.Digging = {
@@ -502,10 +672,10 @@ Config.Digging = {
 }
 
 Config.Jetpack = {
-	MaxFuel = 1.6,
+	MaxFuel = 1.8,
 	GroundRechargeRate = 1.2,
 	SafeZoneRechargeRate = 2.0,
-	UpwardSpeed = 52,
+	UpwardSpeed = 54,
 	MaxForce = 55000,
 	SpaceGraceTime = 0.14,
 	MaxAltitude = 45,
@@ -549,6 +719,7 @@ Config.Remotes = {
 	RebirthRequest = "RebirthRequest",
 	RebirthFeedback = "RebirthFeedback",
 	RebirthPrompt = "RebirthPrompt",
+	BuyRebirthPerk = "BuyRebirthPerk",
 	WorldPrompt = "WorldPrompt",
 	WorldTravel = "WorldTravel",
 	PortalFeedback = "PortalFeedback",
@@ -566,12 +737,13 @@ Config.Remotes = {
 	PetSync = "PetSync",
 	OfflineEarnings = "OfflineEarnings",
 	LandCollectFX = "LandCollectFX",
-	UpgradePet = "UpgradePet", -- client -> server : (uid: string, statType: string)
-	RaceState = "RaceState", -- server -> clients: (payload: table)
-	JoinRace = "JoinRace", -- client -> server
-	TradeRequest = "TradeRequest", -- client -> server : (action: string, targetUserId: number?)
-	TradeAction = "TradeAction", -- client -> server : (action: string, uid: string?)
-	TradeSync = "TradeSync", -- server -> client : (payload: table)
+	UpgradePet = "UpgradePet",
+	RaceState = "RaceState",
+	JoinRace = "JoinRace",
+	TradeRequest = "TradeRequest",
+	TradeAction = "TradeAction",
+	TradeSync = "TradeSync",
+	CompleteTutorial = "CompleteTutorial",
 }
 
 ----------------------------------------------------------------------
@@ -638,6 +810,9 @@ function Config.GetEgg(eggId: string): EggDef?
 		end
 	end
 	return nil
+end
+function Config.GetEggForWorld(worldId: number): EggDef
+	return Config.Eggs[math.clamp(math.floor(worldId), 1, #Config.Eggs)]
 end
 function Config.GetLayerForRow(row: number): MineLayer
 	local index = math.clamp(math.ceil(row / Config.Mine.RowsPerLayer), 1, #Config.Layers)

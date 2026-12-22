@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local MineManager = require(script.Parent:WaitForChild("MineManager"))
@@ -33,6 +34,7 @@ end
 local RebirthRequest = getRemote(Config.Remotes.RebirthRequest)
 local RebirthFeedback = getRemote(Config.Remotes.RebirthFeedback)
 local RebirthPrompt = getRemote(Config.Remotes.RebirthPrompt)
+local BuyRebirthPerk = getRemote(Config.Remotes.BuyRebirthPerk)
 local WorldPrompt = getRemote(Config.Remotes.WorldPrompt)
 local WorldTravel = getRemote(Config.Remotes.WorldTravel)
 local PortalFeedback = getRemote(Config.Remotes.PortalFeedback)
@@ -96,20 +98,46 @@ local function applyRebirthVisuals(player: Player, character: Model?)
 		if oldBadge then
 			oldBadge:Destroy()
 		end
+		local oldCrown = head:FindFirstChild("RebirthCrown")
+		if oldCrown then
+			oldCrown:Destroy()
+		end
 		if rebirths > 0 then
+			-- Floating Golden/Neon Crown above Head
+			local crown = Instance.new("Part")
+			crown.Name = "RebirthCrown"
+			crown.Size = Vector3.new(1.5, 0.45, 1.5)
+			crown.Color = rebirths >= 5 and Color3.fromRGB(255, 75, 225) or Color3.fromRGB(255, 215, 45)
+			crown.Material = Enum.Material.Neon
+			crown.CanCollide = false
+			crown.CanQuery = false
+			crown.CanTouch = false
+			crown.Massless = true
+			crown.CFrame = head.CFrame * CFrame.new(0, 1.15, 0)
+			crown.Parent = head
+			local cw = Instance.new("WeldConstraint")
+			cw.Part0 = head
+			cw.Part1 = crown
+			cw.Parent = crown
+
 			local bb = Instance.new("BillboardGui")
 			bb.Name = "RebirthBadge"
-			bb.Size = UDim2.new(6.5, 0, 1.5, 0)
-			bb.StudsOffset = Vector3.new(0, 2.8, 0)
+			bb.Size = UDim2.new(7.5, 0, 1.7, 0)
+			bb.StudsOffset = Vector3.new(0, 3.1, 0)
 			bb.MaxDistance = 85
 			bb.LightInfluence = 0
 			bb.Parent = head
 
+			local titleTag = if rebirths >= 10
+				then "👑 OMEGA LEGEND"
+				elseif rebirths >= 5 then "👑 GRAND TYCOON"
+				elseif rebirths >= 2 then "★ MASTER DIGGER"
+				else "★ REBIRTH"
 			local lbl = Instance.new("TextLabel")
 			lbl.BackgroundTransparency = 1
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.Font = Enum.Font.FredokaOne
-			lbl.Text = "★ REBIRTH " .. tostring(rebirths)
+			lbl.Text = string.format("%s %d", titleTag, rebirths)
 			lbl.TextScaled = true
 			lbl.TextColor3 = rebirths >= 3 and Color3.fromRGB(255, 95, 225) or Color3.fromRGB(255, 220, 65)
 			lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
@@ -183,17 +211,27 @@ rebirthPad.Touched:Connect(function(hit: BasePart)
 	RebirthPrompt:FireClient(player, true, rebirthPad.Position)
 end)
 
-local worldGates = MineManager.GetWorldGates()
-for _, gate in worldGates do
-	gate.Touched:Connect(function(hit: BasePart)
-		local char = hit:FindFirstAncestorOfClass("Model")
-		local player = char and Players:GetPlayerFromCharacter(char)
-		if not player or standingPad[player] == gate then
-			return
+local hookedGates: { [BasePart]: boolean } = {}
+local function hookAllWorldGates()
+	for _, gate in MineManager.GetWorldGates() do
+		if not hookedGates[gate] then
+			hookedGates[gate] = true
+			gate.Touched:Connect(function(hit: BasePart)
+				local char = hit:FindFirstAncestorOfClass("Model")
+				local player = char and Players:GetPlayerFromCharacter(char)
+				if not player or standingPad[player] == gate then
+					return
+				end
+				standingPad[player] = gate
+				WorldPrompt:FireClient(player, true, gate.Position)
+			end)
 		end
-		standingPad[player] = gate
-		WorldPrompt:FireClient(player, true, gate.Position)
-	end)
+	end
+end
+hookAllWorldGates()
+local worldBuiltEv = ServerStorage:FindFirstChild("WorldBuilt")
+if worldBuiltEv and worldBuiltEv:IsA("BindableEvent") then
+	worldBuiltEv.Event:Connect(hookAllWorldGates)
 end
 
 task.spawn(function()
@@ -252,14 +290,52 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	player:SetAttribute("EquippedBackpackLevel", 1)
 	player:SetAttribute("BackpackLevel", 1)
 	rebirths.Value += 1
+	local curTokens = player:GetAttribute("RebirthTokens")
+	local nextTokens = (typeof(curTokens) == "number" and math.floor(curTokens) or 0) + Config.Rebirth.TokensPerRebirth
+	player:SetAttribute("RebirthTokens", nextTokens)
 
 	applyRebirthVisuals(player, char)
 	local bonusPct = math.floor(rebirths.Value * Config.Rebirth.MultiplierPerRebirth * 100)
-	RebirthFeedback:FireClient(player, true, string.format("REBIRTH %d! Permanent +%d%% Cash!", rebirths.Value, bonusPct))
+	local dmgPct = math.floor(rebirths.Value * Config.Rebirth.DamagePerRebirth * 100)
+	RebirthFeedback:FireClient(
+		player,
+		true,
+		string.format("REBIRTH %d! +%d%% Cash, +%d%% DMG & +1 Token!", rebirths.Value, bonusPct, dmgPct)
+	)
 end)
 
 ----------------------------------------------------------------------
--- 20-Island Cash-Only World Travel (NO Rebirth Required!)
+-- Rebirth Perks Shop (Spend Rebirth Tokens on Permanent Upgrades!)
+----------------------------------------------------------------------
+BuyRebirthPerk.OnServerEvent:Connect(function(player: Player, perkId: any)
+	if typeof(perkId) ~= "string" then
+		return
+	end
+	local perk = Config.GetRebirthPerk(perkId)
+	if not perk then
+		return
+	end
+	local attrName = "Perk_" .. perk.Id
+	local curLvlAttr = player:GetAttribute(attrName)
+	local curLvl = typeof(curLvlAttr) == "number" and math.floor(curLvlAttr) or 0
+	if curLvl >= perk.MaxLevel then
+		RebirthFeedback:FireClient(player, false, perk.Name .. " is already maxed!")
+		return
+	end
+	local tokAttr = player:GetAttribute("RebirthTokens")
+	local tokens = typeof(tokAttr) == "number" and math.floor(tokAttr) or 0
+	if tokens < perk.TokenCost then
+		RebirthFeedback:FireClient(player, false, "Need " .. tostring(perk.TokenCost) .. " Rebirth Token(s)!")
+		return
+	end
+
+	player:SetAttribute("RebirthTokens", tokens - perk.TokenCost)
+	player:SetAttribute(attrName, curLvl + 1)
+	RebirthFeedback:FireClient(player, true, string.format("Unlocked %s Lv %d!", perk.Name, curLvl + 1))
+end)
+
+----------------------------------------------------------------------
+-- 40-Island Sequential Cash-Only World Travel (NO Rebirth Required!)
 ----------------------------------------------------------------------
 local function isNearAnyWorldGate(player: Player): boolean
 	local char = player.Character
@@ -267,7 +343,7 @@ local function isNearAnyWorldGate(player: Player): boolean
 	if not root or not root:IsA("BasePart") or root.Position.Y < Config.Mine.SurfaceY - 2 then
 		return false
 	end
-	for _, gate in worldGates do
+	for _, gate in MineManager.GetWorldGates() do
 		if (root.Position - gate.Position).Magnitude <= Config.Shop.ServerBuyDistance then
 			return true
 		end
@@ -294,6 +370,12 @@ WorldTravel.OnServerEvent:Connect(function(player: Player, targetWorldId: any)
 
 	local worldDef = Config.GetWorld(worldId)
 	if not hasWorldUnlocked(player, worldId) then
+		-- Strict Sequential Unlocking: Island N requires Island N-1!
+		if worldId > 1 and not hasWorldUnlocked(player, worldId - 1) then
+			local prevDef = Config.GetWorld(worldId - 1)
+			PortalFeedback:FireClient(player, false, "Unlock " .. prevDef.Name .. " (Island " .. tostring(worldId - 1) .. ") first!")
+			return
+		end
 		local cash = getStat(player, "Cash")
 		if not cash or cash.Value < worldDef.CashCost then
 			local need = worldDef.CashCost - (cash and cash.Value or 0)
@@ -304,7 +386,8 @@ WorldTravel.OnServerEvent:Connect(function(player: Player, targetWorldId: any)
 		unlockWorld(player, worldId)
 	end
 
-	-- Ensure destination island's pit is spawned on demand
+	-- On-demand build & pit spawn for destination island
+	MineManager.EnsureWorldBuilt(worldId)
 	MineManager.EnsureWorldPitSpawned(worldId)
 
 	local char = player.Character

@@ -113,11 +113,18 @@ local function findOwnedPet(state: PlayerLandState, uid: string): OwnedPet?
 	return nil
 end
 
+local function getEffectiveLandSlots(state: PlayerLandState): number
+	local perkAttr = state.Player:GetAttribute("Perk_ExtraPetSlots")
+	local perkSlots = typeof(perkAttr) == "number" and math.max(0, math.floor(perkAttr)) or 0
+	return math.clamp(state.LandSlots + perkSlots, Config.PetSystem.BaseLandSlots, Config.PetSystem.MaxLandSlots)
+end
+
 local function recalcPetBuffs(state: PlayerLandState)
 	local upg = Config.PetUpgrades
 	local sellBonus = 0
 	local speedBonus = 0
 	local digBonus = 0
+	local placedIds: { string } = {}
 
 	for _, uid in state.PlacedUIDs do
 		local entry = findOwnedPet(state, uid)
@@ -125,10 +132,11 @@ local function recalcPetBuffs(state: PlayerLandState)
 			sellBonus += (entry.sellLvl or 0) * upg.SellBonusPerLevel
 			speedBonus += (entry.speedLvl or 0) * upg.SpeedBonusPerLevel
 			digBonus += (entry.digLvl or 0) * upg.DigBonusPerLevel
+			table.insert(placedIds, entry.petId)
 		end
 	end
 
-	-- Find highest-income pet for Race companion display
+	-- Find highest-income pet for Race companion fallback
 	local topId = ""
 	local topVal = -1
 	for _, entry in state.OwnedPets do
@@ -140,9 +148,10 @@ local function recalcPetBuffs(state: PlayerLandState)
 	end
 
 	state.Player:SetAttribute("PetSellBonus", math.min(upg.MaxTotalSellBonus, sellBonus))
-	state.Player:SetAttribute("PetSpeedBonus", math.min(upg.MaxTotalSpeedBonus, speedBonus))
+	state.Player:SetAttribute("PetSpeedBonus", math.min(upg.MaxRaceSpeedBonus, speedBonus))
 	state.Player:SetAttribute("PetDigBonus", math.min(upg.MaxTotalDigBonus, digBonus))
 	state.Player:SetAttribute("TopPetId", topId)
+	state.Player:SetAttribute("PlacedPetIds", table.concat(placedIds, ","))
 end
 
 local function savePetAttributes(player: Player, state: PlayerLandState)
@@ -196,7 +205,7 @@ local function syncClient(state: PlayerLandState, toast: string?)
 	PetSync:FireClient(state.Player, {
 		OwnedPets = state.OwnedPets,
 		PlacedUIDs = state.PlacedUIDs,
-		LandSlots = state.LandSlots,
+		LandSlots = getEffectiveLandSlots(state),
 		LandStoredCash = math.floor(state.StoredCash),
 		IncomePerSec = calcTotalIncomePerSec(state),
 		SellBonus = state.Player:GetAttribute("PetSellBonus") or 0,
@@ -208,8 +217,34 @@ end
 
 ----------------------------------------------------------------------
 -- Real, Recognizable Species-Specific 3D Multi-Part Pet Model Builder
+-- + CustomModels.Pets Drop-In AI 3D Mesh Support (Meshy / Tripo)
 ----------------------------------------------------------------------
 local function createMiniPetModel(def: Config.PetDef, basePos: Vector3, parent: Instance): Model
+	local customFolder = ReplicatedStorage:FindFirstChild("CustomModels")
+	local customPets = customFolder and customFolder:FindFirstChild("Pets")
+	local customAsset = customPets and (customPets:FindFirstChild(def.Id) or customPets:FindFirstChild(def.Name))
+	if customAsset and (customAsset:IsA("Model") or customAsset:IsA("BasePart")) then
+		local m = Instance.new("Model")
+		m.Name = "Pet_" .. def.Id
+		local clone = customAsset:Clone()
+		clone.Parent = m
+		local primary = clone:IsA("BasePart") and clone or (clone:IsA("Model") and (clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart", true)))
+		if primary and primary:IsA("BasePart") then
+			for _, desc in m:GetDescendants() do
+				if desc:IsA("BasePart") then
+					desc.Anchored = true
+					desc.CanCollide = false
+				end
+			end
+			m.PrimaryPart = primary
+			m:PivotTo(CFrame.new(basePos))
+			m.Parent = parent
+			return m
+		else
+			m:Destroy()
+		end
+	end
+
 	local model = Instance.new("Model")
 	model.Name = "Pet_" .. def.Id
 
@@ -226,6 +261,9 @@ local function createMiniPetModel(def: Config.PetDef, basePos: Vector3, parent: 
 	body.TopSurface = Enum.SurfaceType.Smooth
 	body.BottomSurface = Enum.SurfaceType.Smooth
 	body.CFrame = CFrame.new(basePos)
+	if def.Species == "Slime" or def.Species == "Bird" or def.Species == "Mole" then
+		body.Shape = Enum.PartType.Ball
+	end
 
 	if def.Species == "Crab" then
 		body.Size = Vector3.new(2.6, 1.1, 2.0)
@@ -482,6 +520,13 @@ local function initPlayer(player: Player)
 		SpawnedModels = {},
 	}
 	playerStates[player] = state
+	player:GetAttributeChangedSignal("Perk_ExtraPetSlots"):Connect(function()
+		local st = playerStates[player]
+		if st then
+			updatePlotSigns(st)
+			syncClient(st, nil)
+		end
+	end)
 
 	-- Calculate Offline Earnings (up to 12 hours at 50% efficiency)
 	local lastLogoutAttr = player:GetAttribute("LastLogoutTime")
@@ -790,8 +835,8 @@ PetAction.OnServerEvent:Connect(function(player: Player, action: any, uid: any)
 		if table.find(state.PlacedUIDs, uid) then
 			return
 		end
-		if #state.PlacedUIDs >= state.LandSlots then
-			syncClient(state, "All Land slots full! Upgrade slots on your Land.")
+		if #state.PlacedUIDs >= getEffectiveLandSlots(state) then
+			syncClient(state, "All Land slots full! Upgrade slots on your Land or Rebirth Perks.")
 			return
 		end
 		table.insert(state.PlacedUIDs, uid)
@@ -846,8 +891,10 @@ end)
 -- 1Hz Online / AFK Earnings Loop + Smooth 3D Pet Bobbing Animation
 ----------------------------------------------------------------------
 task.spawn(function()
+	local tickCount = 0
 	while true do
 		task.wait(1)
+		tickCount += 1
 		for player, state in playerStates do
 			if player.Parent then
 				local income = calcTotalIncomePerSec(state)
@@ -855,6 +902,20 @@ task.spawn(function()
 					state.StoredCash += income
 					player:SetAttribute("LandStoredCash", math.floor(state.StoredCash))
 					updatePlotSigns(state)
+				end
+				-- Rebirth Perk: Auto-Collect Land Cash every 5 seconds!
+				if tickCount % 5 == 0 and state.StoredCash >= 1 then
+					local autoPerk = player:GetAttribute("Perk_AutoCollect")
+					if typeof(autoPerk) == "number" and autoPerk >= 1 then
+						local amt = math.floor(state.StoredCash)
+						state.StoredCash -= amt
+						local cash = getCash(player)
+						if cash then
+							cash.Value += amt
+						end
+						player:SetAttribute("LandStoredCash", math.floor(state.StoredCash))
+						updatePlotSigns(state)
+					end
 				end
 			end
 		end
