@@ -233,6 +233,9 @@ local function spawnDebris(position: Vector3, color: Color3, count: number)
 end
 
 local function popup(position: Vector3, text: string, color: Color3, scale: number)
+	if player:GetAttribute("HidePopups") == true then
+		return
+	end
 	local holder = makeFxPart(position, 1.3)
 
 	local gui = Instance.new("BillboardGui")

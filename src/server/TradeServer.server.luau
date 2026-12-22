@@ -152,11 +152,13 @@ TradeRequest.OnServerEvent:Connect(function(player: Player, action: any, targetU
 	end
 
 	if action == "ToggleEnabled" then
-		local current = if tradeEnabled[player] == nil then true else tradeEnabled[player]
-		tradeEnabled[player] = not current
+		local current = player:GetAttribute("TradeEnabled") ~= false
+		local nextVal = not current
+		tradeEnabled[player] = nextVal
+		player:SetAttribute("TradeEnabled", nextVal)
 		TradeSync:FireClient(player, {
 			Type = "Settings",
-			TradeEnabled = tradeEnabled[player],
+			TradeEnabled = nextVal,
 		})
 		return
 	end
@@ -180,7 +182,7 @@ TradeRequest.OnServerEvent:Connect(function(player: Player, action: any, targetU
 			TradeSync:FireClient(player, { Type = "Notice", Text = target.DisplayName .. " is busy in a trade." })
 			return
 		end
-		local targetAllows = if tradeEnabled[target] == nil then true else tradeEnabled[target]
+		local targetAllows = target:GetAttribute("TradeEnabled") ~= false
 		if not targetAllows then
 			TradeSync:FireClient(player, { Type = "Notice", Text = target.DisplayName .. " has trades turned OFF." })
 			return

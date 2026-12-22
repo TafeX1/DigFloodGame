@@ -100,6 +100,16 @@ type PlayerSaveData = {
 	LandSlots: number,
 	LandStoredCash: number,
 	LastLogoutTime: number,
+	DailyStreak: number,
+	LastDailyClaimTime: number,
+	RedeemedCodes: { [string]: boolean },
+	Settings: {
+		SfxMuted: boolean,
+		HideOtherPets: boolean,
+		HidePopups: boolean,
+		TradeEnabled: boolean,
+		AutoSellEnabled: boolean,
+	},
 }
 
 local loadedPlayers: { [Player]: boolean } = {}
@@ -196,6 +206,16 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 		LandSlots = landSlots,
 		LandStoredCash = storedCash,
 		LastLogoutTime = os.time(),
+		DailyStreak = math.max(0, math.floor(typeof(player:GetAttribute("DailyStreak")) == "number" and (player:GetAttribute("DailyStreak") :: number) or 0)),
+		LastDailyClaimTime = math.max(0, math.floor(typeof(player:GetAttribute("LastDailyClaimTime")) == "number" and (player:GetAttribute("LastDailyClaimTime") :: number) or 0)),
+		RedeemedCodes = decodeJsonAttr(player, "RedeemedCodesJson") or {},
+		Settings = {
+			SfxMuted = player:GetAttribute("SfxMuted") == true,
+			HideOtherPets = player:GetAttribute("HideOtherPets") == true,
+			HidePopups = player:GetAttribute("HidePopups") == true,
+			TradeEnabled = player:GetAttribute("TradeEnabled") ~= false,
+			AutoSellEnabled = player:GetAttribute("AutoSellEnabled") == true,
+		},
 	}
 end
 
@@ -268,6 +288,16 @@ local function loadPlayer(player: Player)
 		LandSlots = Config.PetSystem.BaseLandSlots,
 		LandStoredCash = 0,
 		LastLogoutTime = 0,
+		DailyStreak = 0,
+		LastDailyClaimTime = 0,
+		RedeemedCodes = {},
+		Settings = {
+			SfxMuted = false,
+			HideOtherPets = false,
+			HidePopups = false,
+			TradeEnabled = true,
+			AutoSellEnabled = false,
+		},
 	}
 
 	if dataStoreAvailable and playerStore and player.UserId > 0 then
@@ -373,6 +403,22 @@ local function loadPlayer(player: Player)
 			if typeof(saved.LastLogoutTime) == "number" then
 				data.LastLogoutTime = math.max(0, math.floor(saved.LastLogoutTime))
 			end
+			if typeof(saved.DailyStreak) == "number" then
+				data.DailyStreak = math.clamp(math.floor(saved.DailyStreak), 0, 7)
+			end
+			if typeof(saved.LastDailyClaimTime) == "number" then
+				data.LastDailyClaimTime = math.max(0, math.floor(saved.LastDailyClaimTime))
+			end
+			if typeof(saved.RedeemedCodes) == "table" then
+				data.RedeemedCodes = saved.RedeemedCodes
+			end
+			if typeof(saved.Settings) == "table" then
+				data.Settings.SfxMuted = saved.Settings.SfxMuted == true
+				data.Settings.HideOtherPets = saved.Settings.HideOtherPets == true
+				data.Settings.HidePopups = saved.Settings.HidePopups == true
+				data.Settings.TradeEnabled = saved.Settings.TradeEnabled ~= false
+				data.Settings.AutoSellEnabled = saved.Settings.AutoSellEnabled == true
+			end
 		elseif not ok then
 			warnDataStoreOnce(saved)
 		end
@@ -455,6 +501,17 @@ local function loadPlayer(player: Player)
 	player:SetAttribute("Perk_CritChance", data.RebirthPerks.CritChance or 0)
 	player:SetAttribute("Perk_JetpackRecharge", data.RebirthPerks.JetpackRecharge or 0)
 	player:SetAttribute("TutorialCompleted", data.TutorialCompleted)
+	player:SetAttribute("DailyStreak", data.DailyStreak)
+	player:SetAttribute("LastDailyClaimTime", data.LastDailyClaimTime)
+	local okCodes, codesJson = pcall(function()
+		return HttpService:JSONEncode(data.RedeemedCodes)
+	end)
+	player:SetAttribute("RedeemedCodesJson", okCodes and codesJson or "{}")
+	player:SetAttribute("SfxMuted", data.Settings.SfxMuted)
+	player:SetAttribute("HideOtherPets", data.Settings.HideOtherPets)
+	player:SetAttribute("HidePopups", data.Settings.HidePopups)
+	player:SetAttribute("TradeEnabled", data.Settings.TradeEnabled)
+	player:SetAttribute("AutoSellEnabled", data.Settings.AutoSellEnabled)
 
 	loadedPlayers[player] = true
 	player:SetAttribute("DataLoaded", true)
@@ -735,6 +792,27 @@ end
 		end
 	end
 	savePlayer(player)
+end)
+
+-- Persistent Settings toggle handler
+local updateSettingRemote = remotesFolder:FindFirstChild(Config.Remotes.UpdateSetting)
+if not updateSettingRemote then
+	updateSettingRemote = Instance.new("RemoteEvent")
+	updateSettingRemote.Name = Config.Remotes.UpdateSetting
+	updateSettingRemote.Parent = remotesFolder
+end
+local ALLOWED_SETTINGS = {
+	SfxMuted = true,
+	HideOtherPets = true,
+	HidePopups = true,
+	TradeEnabled = true,
+	AutoSellEnabled = true,
+}
+(updateSettingRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, key: any, value: any)
+	if typeof(key) ~= "string" or not ALLOWED_SETTINGS[key] or typeof(value) ~= "boolean" then
+		return
+	end
+	player:SetAttribute(key, value)
 end)
 
 print("[DataManager] DataStore & 3-Column Leaderboard ready")

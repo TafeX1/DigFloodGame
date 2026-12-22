@@ -606,7 +606,69 @@ do
 			Pool = pool,
 		})
 	end
+	-- Exclusive Day-7 Daily Login Mythic Pet!
+	Config.Pets["RoyalPhoenix"] = {
+		Id = "RoyalPhoenix",
+		WorldId = 1,
+		Name = "Royal Phoenix",
+		Species = "Dragon",
+		Rarity = "Mythic",
+		CashPerSec = 120,
+		BodyColor = Color3.fromRGB(255, 195, 35),
+		AccentColor = Color3.fromRGB(255, 65, 145),
+		NeonGlow = true,
+	}
 end
+
+----------------------------------------------------------------------
+-- Robux Monetization (Placeholder IDs = 0; swap in real IDs anytime)
+----------------------------------------------------------------------
+Config.Monetization = {
+	Gamepasses = {
+		{ Key = "Cash2xForever", Id = 0, Attr = "GP_Cash2xForever", Name = "2x Cash Forever", Description = "Permanently doubles all Sell Zone Cash!", RobuxLabel = "399 R$", Color = Color3.fromRGB(65, 225, 115) },
+		{ Key = "VIP", Id = 0, Attr = "GP_VIP", Name = "VIP Pass", Description = "[VIP] Tag + 20% WalkSpeed + 15% Luck!", RobuxLabel = "499 R$", Color = Color3.fromRGB(255, 205, 45) },
+		{ Key = "AutoSell", Id = 0, Attr = "GP_AutoSell", Name = "Auto-Sell Pass", Description = "Auto-sells Backpack when full (toggle in Settings)", RobuxLabel = "299 R$", Color = Color3.fromRGB(55, 205, 255) },
+		{ Key = "Diamonds2x", Id = 0, Attr = "GP_Diamonds2x", Name = "2x Diamonds", Description = "Double Diamonds from every Race!", RobuxLabel = "349 R$", Color = Color3.fromRGB(95, 235, 255) },
+		{ Key = "FloodInsurance", Id = 0, Attr = "GP_FloodInsurance", Name = "Flood Insurance", Description = "Permanently saves 50% Backpack on Flood!", RobuxLabel = "249 R$", Color = Color3.fromRGB(185, 85, 255) },
+	},
+	DevProducts = {
+		{ Key = "ServerGoldRush", Id = 0, Name = "Server Gold Rush", Description = "Triggers 2x Gold Rush Flood for the whole server!", RobuxLabel = "99 R$", Color = Color3.fromRGB(255, 210, 45) },
+		{ Key = "ServerLuck2x", Id = 0, Name = "Server 2x Luck (10m)", Description = "2x Lucky Block rewards for everyone for 10 min!", RobuxLabel = "79 R$", Color = Color3.fromRGB(70, 235, 145) },
+		{ Key = "Diamonds50", Id = 0, Name = "Starter Diamond Pack", Description = "Instant +50 Diamonds 💎", RobuxLabel = "49 R$", Color = Color3.fromRGB(55, 195, 255) },
+		{ Key = "Diamonds250", Id = 0, Name = "Mega Diamond Pack", Description = "Instant +250 Diamonds 💎", RobuxLabel = "199 R$", Color = Color3.fromRGB(195, 75, 255) },
+	},
+}
+
+----------------------------------------------------------------------
+-- 7-Day Daily Login Streak & Starter Redeem Codes
+----------------------------------------------------------------------
+Config.DailyRewards = {
+	{ Day = 1, Label = "Day 1", Desc = "Scaling Cash", Cash = 500, Diamonds = 0, BoostSeconds = 0, PetId = nil },
+	{ Day = 2, Label = "Day 2", Desc = "+15 Diamonds", Cash = 0, Diamonds = 15, BoostSeconds = 0, PetId = nil },
+	{ Day = 3, Label = "Day 3", Desc = "2x Cash (5m)", Cash = 0, Diamonds = 0, BoostSeconds = 300, PetId = nil },
+	{ Day = 4, Label = "Day 4", Desc = "+35 Diamonds", Cash = 0, Diamonds = 35, BoostSeconds = 0, PetId = nil },
+	{ Day = 5, Label = "Day 5", Desc = "Big Cash", Cash = 3500, Diamonds = 0, BoostSeconds = 0, PetId = nil },
+	{ Day = 6, Label = "Day 6", Desc = "+75 Diamonds", Cash = 0, Diamonds = 75, BoostSeconds = 0, PetId = nil },
+	{ Day = 7, Label = "Day 7", Desc = "Royal Phoenix!", Cash = 0, Diamonds = 50, BoostSeconds = 0, PetId = "RoyalPhoenix" },
+}
+
+Config.Codes = {
+	RELEASE = { Cash = 250, Diamonds = 10, BoostSeconds = 0, Label = "+$250 Cash & +10 Diamonds!" },
+	DIGFLOOD = { Cash = 0, Diamonds = 0, BoostSeconds = 300, Label = "5m 2x Cash Boost!" },
+	TAFEX = { Cash = 0, Diamonds = 25, BoostSeconds = 0, Label = "+25 Diamonds!" },
+	SPEED = { Cash = 0, Diamonds = 15, BoostSeconds = 0, Label = "+15 Diamonds!" },
+}
+
+Config.MilestoneWorlds = {
+	[5] = true,
+	[10] = true,
+	[15] = true,
+	[20] = true,
+	[25] = true,
+	[30] = true,
+	[35] = true,
+	[40] = true,
+}
 
 Config.PetSystem = {
 	MaxInventory = 60,
@@ -786,6 +848,13 @@ Config.Remotes = {
 	TradeAction = "TradeAction",
 	TradeSync = "TradeSync",
 	CompleteTutorial = "CompleteTutorial",
+	PromptPurchase = "PromptPurchase",
+	StoreFeedback = "StoreFeedback",
+	ClaimDaily = "ClaimDaily",
+	RedeemCode = "RedeemCode",
+	RewardsSync = "RewardsSync",
+	ServerAnnouncement = "ServerAnnouncement",
+	UpdateSetting = "UpdateSetting",
 }
 
 ----------------------------------------------------------------------

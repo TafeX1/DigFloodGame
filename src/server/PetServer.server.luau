@@ -35,6 +35,7 @@ end
 local EggPrompt = getRemote(Config.Remotes.EggPrompt)
 local HatchEgg = getRemote(Config.Remotes.HatchEgg)
 local HatchResult = getRemote(Config.Remotes.HatchResult)
+local ServerAnnouncement = getRemote(Config.Remotes.ServerAnnouncement)
 
 local petHooks = ServerStorage:FindFirstChild("PetHooks")
 if not petHooks then
@@ -198,6 +199,17 @@ HatchEgg.OnServerEvent:Connect(function(player: Player, eggId: any)
 
 	PetHooksEvent:Fire(player, "AddPet", { uid = uid, petId = petId })
 	HatchResult:FireClient(player, true, { uid = uid, petId = petId, eggId = eggId })
+
+	-- Server-Wide Hype Announcement for Legendary & Mythic hatches!
+	local hatchedPet = Config.GetPet(petId)
+	if hatchedPet and (hatchedPet.Rarity == "Legendary" or hatchedPet.Rarity == "Mythic") then
+		local col = Config.RarityColors[hatchedPet.Rarity] or Color3.fromRGB(255, 205, 45)
+		ServerAnnouncement:FireAllClients(
+			"✨ " .. hatchedPet.Rarity:upper() .. " PET HATCHED!",
+			string.format("%s just hatched a %s %s!", player.DisplayName, hatchedPet.Rarity, hatchedPet.Name),
+			col
+		)
+	end
 end)
 
 print("[PetServer] Egg Hatchery system ready")

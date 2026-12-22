@@ -132,6 +132,19 @@ local function setOccupiedFloodLevels(topY: number, visible: boolean)
 	end
 end
 
+local triggerGoldRush = ServerStorage:FindFirstChild("TriggerGoldRush")
+if not triggerGoldRush then
+	triggerGoldRush = Instance.new("BindableEvent")
+	triggerGoldRush.Name = "TriggerGoldRush"
+	triggerGoldRush.Parent = ServerStorage
+end
+(triggerGoldRush :: BindableEvent).Event:Connect(function()
+	local goldEvt = Config.SpecialEvents.GoldRush
+	activeColor = goldEvt.WaterColor
+	ReplicatedStorage:SetAttribute("ActiveEvent", goldEvt.Key)
+	MineManager.SetLuckyChance(goldEvt.LuckyChance)
+end)
+
 local function broadcastState(phase: string, timeLeft: number, totalTime: number)
 	local rounded = math.max(0, math.ceil(timeLeft))
 	ReplicatedStorage:SetAttribute("FloodPhase", phase)
@@ -151,11 +164,14 @@ end
 
 local function washAwayPlayer(player: Player, worldId: number)
 	local backpack = getStat(player, "Backpack")
+	local hasInsurance = player:GetAttribute("GP_FloodInsurance") == true
 	local hasShield = player:GetAttribute("HasFloodShield") == true
 	local lostAmount = 0
 
-	if hasShield then
-		player:SetAttribute("HasFloodShield", false)
+	if hasInsurance or hasShield then
+		if not hasInsurance then
+			player:SetAttribute("HasFloodShield", false)
+		end
 		if backpack and backpack.Value > 0 then
 			local kept = math.floor(backpack.Value * 0.5)
 			lostAmount = backpack.Value - kept

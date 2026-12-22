@@ -410,7 +410,8 @@ task.spawn(function()
 			local ls = entry.Player:FindFirstChild("leaderstats")
 			local reb = ls and ls:FindFirstChild("Rebirths")
 			local rebBonus = (reb and reb:IsA("IntValue")) and (reb.Value * Config.Rebirth.RaceDiamondsPerRebirth) or 0
-			local reward = baseReward + rebBonus
+			local gpMult = entry.Player:GetAttribute("GP_Diamonds2x") == true and 2 or 1
+			local reward = (baseReward + rebBonus) * gpMult
 
 			awardDiamonds(entry.Player, reward)
 			table.insert(resultsPayload, {

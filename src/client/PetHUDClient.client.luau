@@ -1053,6 +1053,46 @@ LandCollectFX.OnClientEvent:Connect(function(amount: number, pos: Vector3)
 	worldPopup(pos + Vector3.new(0, 4, 0), "+" .. formatCash(amount) .. " COLLECTED!", COLOR_GREEN)
 end)
 
+-- Hide Other Players' Land Pets locally when Settings.HideOtherPets == true
+local function applyHideOtherPets()
+	local hide = player:GetAttribute("HideOtherPets") == true
+	local mine = Workspace:FindFirstChild("Mine")
+	local hub = mine and mine:FindFirstChild("World_1_Classic Mine")
+	local zone = hub and hub:FindFirstChild("SafeZone")
+	local lands = zone and zone:FindFirstChild("PlayerLands")
+	if not lands then
+		return
+	end
+	local mySign = player.DisplayName .. "'s Land"
+	for _, plotFolder in lands:GetChildren() do
+		if plotFolder:IsA("Folder") then
+			local petsFolder = plotFolder:FindFirstChild("PlacedPets")
+			local signPart = plotFolder:FindFirstChild("OwnerSign")
+			local ownerLbl = signPart and signPart:FindFirstChildWhichIsA("TextLabel", true)
+			local isMine = ownerLbl and ownerLbl.Text == mySign
+			if petsFolder and not isMine then
+				for _, desc in petsFolder:GetDescendants() do
+					if desc:IsA("BasePart") then
+						desc.LocalTransparencyModifier = hide and 1 or 0
+					elseif desc:IsA("BillboardGui") then
+						desc.Enabled = not hide
+					end
+				end
+			end
+		end
+	end
+end
+
+player:GetAttributeChangedSignal("HideOtherPets"):Connect(applyHideOtherPets)
+task.spawn(function()
+	while true do
+		task.wait(3)
+		if player:GetAttribute("HideOtherPets") == true then
+			applyHideOtherPets()
+		end
+	end
+end)
+
 -- Auto-close Egg Hatch Modal when walking away from the pedestal
 RunService.RenderStepped:Connect(function()
 	if eggBackdrop.Visible then

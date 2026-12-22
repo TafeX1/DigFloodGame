@@ -191,15 +191,16 @@ local function applyWalkSpeed(player: Player, humanoid: Humanoid?)
 	end
 	if hum then
 		local baseSpeed = Config.GetSpeedBoots(getSpeedLevel(player)).WalkSpeed
+		local vipMult = player:GetAttribute("GP_VIP") == true and 1.20 or 1.0
 		local petBonusAttr = player:GetAttribute("PetSpeedBonus")
 		local petBonus = typeof(petBonusAttr) == "number" and petBonusAttr or 0
 		local inRace = player:GetAttribute("InRace") == true
 		if inRace then
 			local racePetBonus = math.clamp(petBonus, 0, Config.PetUpgrades.MaxRaceSpeedBonus)
 			local stripBoost = player:GetAttribute("RaceStripBoost") == true and Config.Race.SpeedStripBoost or 0
-			hum.WalkSpeed = (baseSpeed + Config.Race.BaseRaceSpeedBonus) * (1 + racePetBonus) + stripBoost
+			hum.WalkSpeed = (baseSpeed * vipMult + Config.Race.BaseRaceSpeedBonus) * (1 + racePetBonus) + stripBoost
 		else
-			hum.WalkSpeed = baseSpeed * (1 + math.clamp(petBonus, 0, Config.PetUpgrades.MaxTotalSpeedBonus))
+			hum.WalkSpeed = baseSpeed * vipMult * (1 + math.clamp(petBonus, 0, Config.PetUpgrades.MaxTotalSpeedBonus))
 		end
 	end
 end
@@ -627,6 +628,9 @@ local function onPlayerAdded(player: Player)
 	player:GetAttributeChangedSignal("RaceStripBoost"):Connect(function()
 		applyWalkSpeed(player, nil)
 	end)
+	player:GetAttributeChangedSignal("GP_VIP"):Connect(function()
+		applyWalkSpeed(player, nil)
+	end)
 
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
@@ -741,12 +745,46 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		if backpackStat then
 			backpackStat.Value += blockVal
 		end
-		player:SetAttribute("BackpackItems", math.min(bpTier.Capacity, currentItems + blockWeight))
+		local newItems = math.min(bpTier.Capacity, currentItems + blockWeight)
+		player:SetAttribute("BackpackItems", newItems)
 		GameHooksEvent:Fire(player, "DigBlocks", 1)
+
+		-- Auto-Sell Gamepass: auto-bank full backpack when enabled in Settings!
+		if newItems >= bpTier.Capacity and player:GetAttribute("GP_AutoSell") == true and player:GetAttribute("AutoSellEnabled") == true then
+			task.defer(function()
+				local cash = getStat(player, "Cash")
+				local bp = getStat(player, "Backpack")
+				if cash and bp and bp.Value > 0 then
+					local rawAmt = bp.Value
+					local shopMult = Config.GetMultiplier(getMultiplierLevel(player)).Multiplier
+					local rebS = getStat(player, "Rebirths")
+					local rebM = 1 + (rebS and rebS.Value or 0) * Config.Rebirth.MultiplierPerRebirth
+					local tempM = hasTempBoost(player) and 2.0 or 1.0
+					local gpCashM = player:GetAttribute("GP_Cash2xForever") == true and 2.0 or 1.0
+					local fBoostAttr = player:GetAttribute("FriendBoost")
+					local friendM = 1 + (typeof(fBoostAttr) == "number" and math.clamp(fBoostAttr, 0, 0.5) or 0)
+					local petSellA = player:GetAttribute("PetSellBonus")
+					local petSellM = 1 + (typeof(petSellA) == "number" and math.clamp(petSellA, 0, Config.PetUpgrades.MaxTotalSellBonus) or 0)
+					local payout = math.max(1, math.round(rawAmt * shopMult * rebM * tempM * gpCashM * friendM * petSellM))
+					bp.Value = 0
+					player:SetAttribute("BackpackItems", 0)
+					cash.Value += payout
+					GameHooksEvent:Fire(player, "SellCash", payout)
+					SellFeedback:FireClient(player, payout, cash.Value)
+				end
+			end)
+		end
 
 		if result.IsLucky then
 			GameHooksEvent:Fire(player, "LuckyBlocks", 1)
 			local luckMult = Config.GetLuckyUpgrade(getLuckyLevel(player)).BonusMult
+			if player:GetAttribute("GP_VIP") == true then
+				luckMult *= 1.15
+			end
+			local serverLuckEnd = ReplicatedStorage:GetAttribute("ServerLuckEnd")
+			if typeof(serverLuckEnd) == "number" and serverLuckEnd > os.time() then
+				luckMult *= 2.0
+			end
 			local rewardText: string
 			if math.random() < 0.65 then
 				local rebStat = getStat(player, "Rebirths")
@@ -829,9 +867,12 @@ local function hookSellZone(sellZone: BasePart)
 		local rebStat = getStat(player, "Rebirths")
 		local rebMult = 1 + (rebStat and rebStat.Value or 0) * Config.Rebirth.MultiplierPerRebirth
 		local tempMult = hasTempBoost(player) and 2.0 or 1.0
+		local gpCashMult = player:GetAttribute("GP_Cash2xForever") == true and 2.0 or 1.0
+		local friendAttr = player:GetAttribute("FriendBoost")
+		local friendMult = 1 + (typeof(friendAttr) == "number" and math.clamp(friendAttr, 0, 0.5) or 0)
 		local petSellAttr = player:GetAttribute("PetSellBonus")
 		local petSellMult = 1 + (typeof(petSellAttr) == "number" and math.clamp(petSellAttr, 0, Config.PetUpgrades.MaxTotalSellBonus) or 0)
-		local payout = math.max(1, math.round(rawAmount * shopMult * rebMult * tempMult * petSellMult))
+		local payout = math.max(1, math.round(rawAmount * shopMult * rebMult * tempMult * gpCashMult * friendMult * petSellMult))
 
 		backpackStat.Value = 0
 		player:SetAttribute("BackpackItems", 0)

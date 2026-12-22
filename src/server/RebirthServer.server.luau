@@ -38,6 +38,7 @@ local BuyRebirthPerk = getRemote(Config.Remotes.BuyRebirthPerk)
 local WorldPrompt = getRemote(Config.Remotes.WorldPrompt)
 local WorldTravel = getRemote(Config.Remotes.WorldTravel)
 local PortalFeedback = getRemote(Config.Remotes.PortalFeedback)
+local ServerAnnouncement = getRemote(Config.Remotes.ServerAnnouncement)
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -302,6 +303,11 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 		true,
 		string.format("REBIRTH %d! +%d%% Cash, +%d%% DMG & +1 Token!", rebirths.Value, bonusPct, dmgPct)
 	)
+	ServerAnnouncement:FireAllClients(
+		"👑 REBIRTH ACHIEVED!",
+		string.format("%s reached Rebirth %d!", player.DisplayName, rebirths.Value),
+		Color3.fromRGB(255, 205, 55)
+	)
 end)
 
 ----------------------------------------------------------------------
@@ -384,6 +390,13 @@ WorldTravel.OnServerEvent:Connect(function(player: Player, targetWorldId: any)
 		end
 		cash.Value -= worldDef.CashCost
 		unlockWorld(player, worldId)
+		if Config.MilestoneWorlds[worldId] then
+			ServerAnnouncement:FireAllClients(
+				"🌍 MILESTONE ISLAND UNLOCKED!",
+				string.format("%s unlocked Island %d: %s!", player.DisplayName, worldId, worldDef.Name),
+				worldDef.AccentColor
+			)
+		end
 	end
 
 	-- On-demand build & pit spawn for destination island

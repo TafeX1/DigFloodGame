@@ -341,10 +341,9 @@ sfxToggleBtn.Parent = hudGui
 addCorner(sfxToggleBtn, 10)
 local sfxToggleStroke = addStroke(sfxToggleBtn, COLOR_GREEN, 1.4, 0.3)
 
-sfxToggleBtn.MouseButton1Click:Connect(function()
+local function syncSfxBtn()
 	local muted = player:GetAttribute("SfxMuted") == true
-	player:SetAttribute("SfxMuted", not muted)
-	if not muted then
+	if muted then
 		sfxToggleBtn.Text = "🔇 MUTED"
 		sfxToggleBtn.TextColor3 = COLOR_RED
 		sfxToggleStroke.Color = COLOR_RED
@@ -352,6 +351,21 @@ sfxToggleBtn.MouseButton1Click:Connect(function()
 		sfxToggleBtn.Text = "🔊 SFX ON"
 		sfxToggleBtn.TextColor3 = COLOR_GREEN
 		sfxToggleStroke.Color = COLOR_GREEN
+	end
+end
+
+player:GetAttributeChangedSignal("SfxMuted"):Connect(syncSfxBtn)
+syncSfxBtn()
+
+sfxToggleBtn.MouseButton1Click:Connect(function()
+	local nextMuted = not (player:GetAttribute("SfxMuted") == true)
+	player:SetAttribute("SfxMuted", nextMuted)
+	local upd = remotes:FindFirstChild(Config.Remotes.UpdateSetting)
+	if upd and upd:IsA("RemoteEvent") then
+		upd:FireServer("SfxMuted", nextMuted)
+	end
+	syncSfxBtn()
+	if not nextMuted then
 		play2D(Config.Sounds.ShopBuy, 0.5, 1.4)
 	end
 end)
@@ -2709,6 +2723,18 @@ RaceState.OnClientEvent:Connect(function(payload: any)
 end)
 
 ----------------------------------------------------------------------
+-- Mobile Responsive Scaling for small touch screens so nothing overlaps
+if UserInputService.TouchEnabled then
+	local cam = workspace.CurrentCamera
+	if cam and cam.ViewportSize.X < 850 then
+		for _, panel in { timerPill, rightButtons, leftPanel, jetpackRow } do
+			local sc = Instance.new("UIScale")
+			sc.Scale = 0.84
+			sc.Parent = panel
+		end
+	end
+end
+
 -- Per-frame updates: Jetpack, Proximity Auto-Close, Buff Pills, Pulses
 ----------------------------------------------------------------------
 local lastSecondTick = 0
