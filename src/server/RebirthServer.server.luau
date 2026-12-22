@@ -304,12 +304,29 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	end
 
 	local cost = Config.GetRebirthCost(rebirths.Value)
-	if cash.Value < cost then
-		RebirthFeedback:FireClient(player, false, "Need $" .. tostring(cost - cash.Value) .. " more to Rebirth!")
+	-- Allow paying Rebirth cost using Coins OR any unlocked island's currency >= cost (prevents soft-locks!)
+	local payWorldId: number? = nil
+	local bestBal = 0
+	for id = #Config.Worlds, 1, -1 do
+		if hasWorldUnlocked(player, id) then
+			local b = getIslandBalance(player, id)
+			if b > bestBal then
+				bestBal = b
+			end
+			if b >= cost then
+				payWorldId = id
+				break
+			end
+		end
+	end
+	if not payWorldId then
+		RebirthFeedback:FireClient(player, false, "Need " .. tostring(cost - bestBal) .. " more Currency to Rebirth!")
 		return
 	end
 
+	spendIslandBalance(player, payWorldId, cost)
 	cash.Value = 0
+	player:SetAttribute("Currency_W1", 0)
 	backpack.Value = 0
 	player:SetAttribute("BackpackItems", 0)
 	player:SetAttribute("OwnedShovelLevel", 1)

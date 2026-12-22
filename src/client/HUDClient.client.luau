@@ -7,6 +7,7 @@
 -- with Owned Shovel/Backpack Switching + Client/Server Downgrade Guard,
 -- Physical Rebirth Modal, and Physical 20-Island Cash-Only World Selector Modal.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -262,7 +263,7 @@ goalPill.BackgroundTransparency = 0.16
 goalPill.BorderSizePixel = 0
 goalPill.Parent = hudGui
 addCorner(goalPill, 13)
-addStroke(goalPill, COLOR_CYAN, 1.3, 0.35)
+local goalStroke = addStroke(goalPill, COLOR_CYAN, 1.3, 0.35)
 
 local goalLabel = Instance.new("TextLabel")
 goalLabel.BackgroundTransparency = 1
@@ -1955,6 +1956,24 @@ local function refreshRebirthUI()
 	end
 end
 
+local function getClientDiscountedPrice(basePrice: number): number
+	if basePrice <= 0 then
+		return 0
+	end
+	local dAttr = player:GetAttribute("Perk_UpgradeDiscount")
+	local dLvl = typeof(dAttr) == "number" and math.clamp(math.floor(dAttr), 0, 5) or 0
+	return math.max(1, math.round(basePrice * (1 - dLvl * 0.08)))
+end
+
+local function getClientIslandBal(worldId: number): number
+	local attr = Config.GetCurrencyAttr(worldId)
+	local v = player:GetAttribute(attr)
+	if typeof(v) == "number" then
+		return math.max(0, math.floor(v))
+	end
+	return worldId == 1 and currentCash or 0
+end
+
 local function refreshWorldsUI()
 	for _, wRow in worldRows do
 		local wid = wRow.Def.Id
@@ -1972,8 +1991,11 @@ local function refreshWorldsUI()
 			btn.TextColor3 = COLOR_MUTED
 			wRow.Stroke.Color = STROKE_SUBTLE
 		else
-			local canAfford = currentCash >= wRow.Def.CashCost
-			btn.Text = "BUY " .. formatCash(wRow.Def.CashCost)
+			local payW = math.max(1, wid - 1)
+			local payDef = Config.GetWorld(payW)
+			local bal = getClientIslandBal(payW)
+			local canAfford = bal >= wRow.Def.CashCost
+			btn.Text = formatCash(wRow.Def.CashCost):gsub("^%$", "") .. " " .. payDef.CurrencyIcon
 			btn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
 			btn.TextColor3 = Color3.new(1, 1, 1)
 			wRow.Stroke.Color = canAfford and COLOR_GREEN or STROKE_SUBTLE
@@ -2049,8 +2071,16 @@ local function refreshShopUI()
 				rowUI.Stroke.Color = STROKE_SUBTLE
 			end
 		elseif rowUI.Level == ownedLevel + 1 then
-			local canAfford = currentCash >= rowUI.Price
-			btn.Text = "BUY " .. formatCash(rowUI.Price)
+			local finalPrice = getClientDiscountedPrice(rowUI.Price)
+			local payW = 1
+			if rowUI.Category == "Shovel" then
+				payW = Config.GetShovel(rowUI.Level).WorldId
+			elseif rowUI.Category == "Backpack" then
+				payW = Config.GetBackpack(rowUI.Level).WorldId
+			end
+			local payDef = Config.GetWorld(payW)
+			local canAfford = getClientIslandBal(payW) >= finalPrice
+			btn.Text = formatCash(finalPrice):gsub("^%$", "") .. " " .. payDef.CurrencyIcon
 			btn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
 			btn.TextColor3 = Color3.new(1, 1, 1)
 			rowUI.Stroke.Color = canAfford and COLOR_GREEN or COLOR_GOLD
@@ -2463,6 +2493,37 @@ task.spawn(function()
 		end)
 	end
 
+	-- Per-Island Cohesive Lighting & Atmosphere Feel (10 Distinct Island Moods)
+	local ISLAND_LIGHTING = {
+		[1] = { Clock = 14.0, Ambient = Color3.fromRGB(135, 145, 155), Outdoor = Color3.fromRGB(155, 165, 175), Fog = Color3.fromRGB(190, 215, 235) },
+		[2] = { Clock = 15.5, Ambient = Color3.fromRGB(105, 138, 110), Outdoor = Color3.fromRGB(120, 155, 125), Fog = Color3.fromRGB(145, 185, 150) },
+		[3] = { Clock = 16.2, Ambient = Color3.fromRGB(175, 145, 105), Outdoor = Color3.fromRGB(205, 170, 120), Fog = Color3.fromRGB(235, 200, 145) },
+		[4] = { Clock = 20.5, Ambient = Color3.fromRGB(85, 80, 145), Outdoor = Color3.fromRGB(100, 115, 185), Fog = Color3.fromRGB(95, 115, 195) },
+		[5] = { Clock = 11.5, Ambient = Color3.fromRGB(155, 185, 215), Outdoor = Color3.fromRGB(175, 210, 240), Fog = Color3.fromRGB(205, 230, 250) },
+		[6] = { Clock = 19.0, Ambient = Color3.fromRGB(145, 72, 55), Outdoor = Color3.fromRGB(175, 85, 55), Fog = Color3.fromRGB(165, 65, 42) },
+		[7] = { Clock = 13.0, Ambient = Color3.fromRGB(95, 155, 115), Outdoor = Color3.fromRGB(110, 175, 130), Fog = Color3.fromRGB(135, 205, 155) },
+		[8] = { Clock = 0.5, Ambient = Color3.fromRGB(65, 95, 145), Outdoor = Color3.fromRGB(75, 125, 185), Fog = Color3.fromRGB(45, 85, 145) },
+		[9] = { Clock = 23.0, Ambient = Color3.fromRGB(92, 65, 145), Outdoor = Color3.fromRGB(115, 75, 175), Fog = Color3.fromRGB(75, 45, 135) },
+		[10] = { Clock = 22.0, Ambient = Color3.fromRGB(125, 55, 135), Outdoor = Color3.fromRGB(155, 65, 165), Fog = Color3.fromRGB(115, 40, 125) },
+	}
+	local function applyIslandAtmosphere(wid: number)
+		local preset = ISLAND_LIGHTING[wid] or ISLAND_LIGHTING[1]
+		TweenService:Create(Lighting, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			ClockTime = preset.Clock,
+			Ambient = preset.Ambient,
+			OutdoorAmbient = preset.Outdoor,
+			FogColor = preset.Fog,
+		}):Play()
+		local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+		if atmo then
+			TweenService:Create(atmo, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Color = preset.Fog,
+				Decay = preset.Ambient,
+			}):Play()
+		end
+	end
+	applyIslandAtmosphere(1)
+
 	task.spawn(function()
 		local lastWid = 1
 		while true do
@@ -2471,6 +2532,7 @@ task.spawn(function()
 			if wid ~= lastWid then
 				lastWid = wid
 				updateActiveCurrencyDisplay(false)
+				applyIslandAtmosphere(wid)
 			end
 		end
 	end)

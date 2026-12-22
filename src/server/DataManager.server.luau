@@ -391,7 +391,20 @@ local function loadPlayer(player: Player)
 				data.TutorialCompleted = saved.TutorialCompleted
 			end
 			if typeof(saved.UnlockedWorlds) == "string" and #saved.UnlockedWorlds > 0 then
-				data.UnlockedWorlds = saved.UnlockedWorlds
+				-- Sanitize older save profiles (e.g., 40-island saves) cleanly to valid 1..#Config.Worlds IDs
+				local validIds: { string } = { "1" }
+				local seen: { [number]: boolean } = { [1] = true }
+				for token in string.gmatch(saved.UnlockedWorlds, "[^,]+") do
+					local n = tonumber(token)
+					if n then
+						local id = math.floor(n)
+						if id >= 1 and id <= #Config.Worlds and not seen[id] then
+							seen[id] = true
+							table.insert(validIds, tostring(id))
+						end
+					end
+				end
+				data.UnlockedWorlds = table.concat(validIds, ",")
 			end
 			if typeof(saved.OwnedShovelSkins) == "string" and #saved.OwnedShovelSkins > 0 then
 				data.OwnedShovelSkins = saved.OwnedShovelSkins

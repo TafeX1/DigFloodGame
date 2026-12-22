@@ -247,6 +247,7 @@ JoinRace.OnServerEvent:Connect(function(player: Player)
 end)
 
 Players.PlayerRemoving:Connect(function(player: Player)
+	lastStripTouch[player] = nil
 	local entry = joinedRacers[player]
 	if entry then
 		cleanupRacer(entry, false)

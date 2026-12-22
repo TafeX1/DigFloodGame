@@ -463,14 +463,17 @@ SkinAction.OnServerEvent:Connect(function(player: Player, kind: any, skinId: any
 		return
 	end
 
-	local cash = getCash(player)
-	if not cash or cash.Value < skinDef.Price then
-		local need = skinDef.Price - (cash and cash.Value or 0)
-		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+	local payWorld = getPlayerCurrentWorld(player)
+	local wDef = Config.GetWorld(payWorld)
+	local finalPrice = getDiscountedPrice(player, skinDef.Price)
+	local bal = getIslandBalance(player, payWorld)
+	if bal < finalPrice then
+		local need = finalPrice - bal
+		ShopFeedback:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	cash.Value -= skinDef.Price
+	spendIslandBalance(player, payWorld, finalPrice)
 	grantSkin(player, ownedAttr, skinId)
 	player:SetAttribute(equippedAttr, skinId)
 	ShopFeedback:FireClient(player, true, "Purchased & equipped " .. skinDef.Name .. "!")

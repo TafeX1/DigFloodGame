@@ -182,6 +182,17 @@ petsBtn.Parent = petGui
 addCorner(petsBtn, 12)
 addStroke(petsBtn, COLOR_PURPLE, 2, 0.2)
 
+local petsFullDot = Instance.new("Frame")
+petsFullDot.AnchorPoint = Vector2.new(1, 0)
+petsFullDot.Position = UDim2.new(1, 4, 0, -4)
+petsFullDot.Size = UDim2.fromOffset(16, 16)
+petsFullDot.BackgroundColor3 = COLOR_RED
+petsFullDot.BorderSizePixel = 0
+petsFullDot.Visible = false
+petsFullDot.Parent = petsBtn
+addCorner(petsFullDot, 8)
+addStroke(petsFullDot, Color3.new(1, 1, 1), 1.5, 0)
+
 local function makeModalShell(name: string, titleText: string, accent: Color3, maxW: number, maxH: number): (Frame, Frame, UIScale, UIStroke, TextButton, TextLabel)
 	local backdrop = Instance.new("Frame")
 	backdrop.Name = name .. "Backdrop"
@@ -998,6 +1009,7 @@ PetSync.OnClientEvent:Connect(function(payload: any)
 	end
 	if typeof(payload.OwnedPets) == "table" then
 		cachedOwned = payload.OwnedPets
+		petsFullDot.Visible = #cachedOwned >= Config.PetSystem.MaxInventory
 	end
 	if typeof(payload.PlacedUIDs) == "table" then
 		table.clear(cachedPlaced)
