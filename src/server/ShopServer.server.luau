@@ -303,6 +303,11 @@ end)
 -- EquipTier (switch between owned Shovels & Backpacks + Downgrade Guard)
 ----------------------------------------------------------------------
 EquipTier.OnServerEvent:Connect(function(player: Player, category: any, targetLevel: any)
+	local now = os.clock()
+	if now - (lastBuy[player] or 0) < 0.18 then
+		return
+	end
+	lastBuy[player] = now
 	if not isNearAnyShopBooth(player) then
 		ShopFeedback:FireClient(player, false, "Walk up to a shop booth to switch gear!")
 		return
@@ -345,6 +350,11 @@ end)
 -- BuyBoost (Consumable Buffs: 2x Cash 3m, 2x Dig Speed 3m, Flood Shield)
 ----------------------------------------------------------------------
 BuyBoost.OnServerEvent:Connect(function(player: Player, boostId: any)
+	local now = os.clock()
+	if now - (lastBuy[player] or 0) < 0.25 then
+		return
+	end
+	lastBuy[player] = now
 	if not isNearAnyShopBooth(player) then
 		ShopFeedback:FireClient(player, false, "Walk up to the Boosts booth to buy!")
 		return

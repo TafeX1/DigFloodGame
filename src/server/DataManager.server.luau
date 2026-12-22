@@ -18,6 +18,7 @@ MineManager.Init()
 local AUTO_SAVE_INTERVAL = 60
 local LEADERBOARD_REFRESH = 10
 local TOP_ROWS = 6
+local SAVE_SCHEMA_VERSION = 2
 
 ----------------------------------------------------------------------
 -- Safe DataStore initialization
@@ -72,6 +73,7 @@ end
 -- Player Data Save / Load
 ----------------------------------------------------------------------
 type PlayerSaveData = {
+	SchemaVersion: number,
 	Cash: number,
 	Diamonds: number,
 	OwnedShovelLevel: number,
@@ -114,6 +116,7 @@ type PlayerSaveData = {
 }
 
 local loadedPlayers: { [Player]: boolean } = {}
+local savingPlayers: { [Player]: boolean } = {}
 local nameCache: { [number]: string } = {}
 
 local function getLeaderstat(player: Player, name: string): NumberValue?
@@ -190,6 +193,7 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 	currencies["1"] = math.max(currencies["1"] or 0, cashVal)
 
 	return {
+		SchemaVersion = SAVE_SCHEMA_VERSION,
 		Cash = cashVal,
 		Diamonds = diamonds and safeNum(diamonds.Value) or 0,
 		OwnedShovelLevel = ownedShovel,
@@ -242,16 +246,26 @@ local function savePlayer(player: Player)
 	if not loadedPlayers[player] or not dataStoreAvailable or not playerStore then
 		return
 	end
-	if player.UserId <= 0 then
+	if player.UserId <= 0 or savingPlayers[player] then
 		return
 	end
+	savingPlayers[player] = true
 
 	local payload = gatherPlayerData(player)
 	local key = "p_" .. tostring(player.UserId)
 
-	local ok, err = pcall(function()
-		playerStore:SetAsync(key, payload)
-	end)
+	local ok = false
+	local err: any = nil
+	for attempt = 1, 2 do
+		ok, err = pcall(function()
+			playerStore:SetAsync(key, payload)
+		end)
+		if ok then
+			break
+		end
+		task.wait(0.4 * attempt)
+	end
+	savingPlayers[player] = nil
 	if not ok then
 		warnDataStoreOnce(err)
 		return
@@ -279,6 +293,7 @@ local function loadPlayer(player: Player)
 	nameCache[player.UserId] = player.Name
 
 	local data: PlayerSaveData = {
+		SchemaVersion = SAVE_SCHEMA_VERSION,
 		Cash = 0,
 		Diamonds = 0,
 		OwnedShovelLevel = 1,

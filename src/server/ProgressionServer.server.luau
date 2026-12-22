@@ -64,6 +64,7 @@ type PlayerProgress = {
 }
 
 local playerStates: { [Player]: PlayerProgress } = {}
+local lastClaim: { [Player]: number } = {}
 
 local function getCash(player: Player): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
@@ -244,6 +245,7 @@ for _, p in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(p)
 	playerStates[p] = nil
+	lastClaim[p] = nil
 end)
 
 ----------------------------------------------------------------------
@@ -325,6 +327,11 @@ local function grantSingleGift(player: Player, state: PlayerProgress, idx: numbe
 end
 
 ClaimGift.OnServerEvent:Connect(function(player: Player, index: any)
+	local now = os.clock()
+	if now - (lastClaim[player] or 0) < 0.25 then
+		return
+	end
+	lastClaim[player] = now
 	local state = playerStates[player]
 	if not state then
 		return
@@ -359,6 +366,11 @@ end)
 -- Claim Completed Quest & Cycle Next Scaled Quest
 ----------------------------------------------------------------------
 ClaimQuest.OnServerEvent:Connect(function(player: Player, slot: any)
+	local now = os.clock()
+	if now - (lastClaim[player] or 0) < 0.25 then
+		return
+	end
+	lastClaim[player] = now
 	local state = playerStates[player]
 	if not state or typeof(slot) ~= "number" then
 		return

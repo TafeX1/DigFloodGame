@@ -79,6 +79,7 @@ local plots = MineManager.GetLandPlots()
 local plotOwners: { [number]: Player } = {} -- plotIndex -> owner
 local playerStates: { [Player]: PlayerLandState } = {}
 local lastPadTouch: { [Player]: number } = {}
+local lastPetRemote: { [Player]: number } = {}
 
 local function formatCash(n: number): string
 	local str = tostring(math.floor(n))
@@ -590,6 +591,7 @@ Players.PlayerRemoving:Connect(function(player)
 		playerStates[player] = nil
 	end
 	lastPadTouch[player] = nil
+	lastPetRemote[player] = nil
 end)
 
 ----------------------------------------------------------------------
@@ -601,6 +603,9 @@ PetHooksEvent.Event:Connect(function(player: Player, action: string, payload: an
 		return
 	end
 	if action == "AddPet" and typeof(payload) == "table" and typeof(payload.uid) == "string" and typeof(payload.petId) == "string" then
+		if #state.OwnedPets >= Config.PetSystem.MaxInventory or findOwnedPet(state, payload.uid) then
+			return
+		end
 		table.insert(state.OwnedPets, {
 			uid = payload.uid,
 			petId = payload.petId,
@@ -626,6 +631,11 @@ local STAT_KEY_MAP: { [string]: string } = {
 }
 
 UpgradePet.OnServerEvent:Connect(function(player: Player, uid: any, statType: any)
+	local now = os.clock()
+	if now - (lastPetRemote[player] or 0) < 0.18 then
+		return
+	end
+	lastPetRemote[player] = now
 	local state = playerStates[player]
 	if not state or typeof(uid) ~= "string" or typeof(statType) ~= "string" then
 		return
@@ -852,6 +862,11 @@ end
 -- Client PetAction Remote (Place, Remove, Delete, TeleportLand)
 ----------------------------------------------------------------------
 PetAction.OnServerEvent:Connect(function(player: Player, action: any, uid: any)
+	local now = os.clock()
+	if now - (lastPetRemote[player] or 0) < 0.18 then
+		return
+	end
+	lastPetRemote[player] = now
 	local state = playerStates[player]
 	if not state or typeof(action) ~= "string" then
 		return

@@ -44,6 +44,16 @@ local ServerAnnouncement = getRemote(Config.Remotes.ServerAnnouncement)
 -- Helpers
 ----------------------------------------------------------------------
 local standingPad: { [Player]: BasePart } = {}
+local lastRebirthAction: { [Player]: number } = {}
+
+local function checkCooldown(player: Player, cd: number): boolean
+	local now = os.clock()
+	if now - (lastRebirthAction[player] or 0) < cd then
+		return false
+	end
+	lastRebirthAction[player] = now
+	return true
+end
 
 local function getStat(player: Player, name: string): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
@@ -224,6 +234,7 @@ for _, p in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(p)
 	standingPad[p] = nil
+	lastRebirthAction[p] = nil
 end)
 
 ----------------------------------------------------------------------
@@ -285,6 +296,9 @@ end)
 -- RebirthRequest
 ----------------------------------------------------------------------
 RebirthRequest.OnServerEvent:Connect(function(player: Player)
+	if not checkCooldown(player, 0.5) then
+		return
+	end
 	if player:GetAttribute("InRace") == true then
 		RebirthFeedback:FireClient(player, false, "Cannot teleport or rebirth during a Race!")
 		return
@@ -360,6 +374,9 @@ end)
 -- Rebirth Perks Shop (Spend Rebirth Tokens on Permanent Upgrades!)
 ----------------------------------------------------------------------
 BuyRebirthPerk.OnServerEvent:Connect(function(player: Player, perkId: any)
+	if not checkCooldown(player, 0.25) then
+		return
+	end
 	if typeof(perkId) ~= "string" then
 		return
 	end
@@ -404,6 +421,9 @@ local function isNearAnyWorldGate(player: Player): boolean
 end
 
 WorldTravel.OnServerEvent:Connect(function(player: Player, targetWorldId: any)
+	if not checkCooldown(player, 0.35) then
+		return
+	end
 	if player:GetAttribute("InRace") == true then
 		PortalFeedback:FireClient(player, false, "Cannot teleport during a Race!")
 		return

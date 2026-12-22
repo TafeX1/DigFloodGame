@@ -897,6 +897,17 @@ function MineManager.Init()
 	raceArena = buildRaceArena(mapFolder)
 
 	mapFolder.Parent = Workspace
+
+	-- Deterministic integrity check on startup (verifies 10 islands, 30 eggs, 20 shovels, 10 backpacks)
+	if #Config.Worlds ~= 10 or #Config.Eggs ~= 30 or #Config.Shovels ~= 20 or #Config.Backpacks ~= 10 then
+		warn(string.format(
+			"[MineManager] Config count mismatch: Worlds=%d Eggs=%d Shovels=%d Backpacks=%d",
+			#Config.Worlds,
+			#Config.Eggs,
+			#Config.Shovels,
+			#Config.Backpacks
+		))
+	end
 end
 
 function MineManager.EnsureWorldPitSpawned(worldId: number)

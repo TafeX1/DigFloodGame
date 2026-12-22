@@ -32,6 +32,7 @@ local RewardsSync = getRemote(Config.Remotes.RewardsSync)
 
 local DAY_COOLDOWN = 20 * 3600 -- 20h forgiving daily window
 local STREAK_RESET_WINDOW = 48 * 3600 -- 48h streak grace window
+local lastRewardAction: { [Player]: number } = {}
 
 local function getStat(player: Player, name: string): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
@@ -112,6 +113,11 @@ end
 -- 7-Day Daily Streak Claim
 ----------------------------------------------------------------------
 ClaimDaily.OnServerEvent:Connect(function(player: Player)
+	local now = os.clock()
+	if now - (lastRewardAction[player] or 0) < 0.4 then
+		return
+	end
+	lastRewardAction[player] = now
 	local streak, canClaim, secsLeft = getDailyStatus(player)
 	if not canClaim then
 		local hrs = math.ceil(secsLeft / 3600)
@@ -174,6 +180,11 @@ end)
 -- One-Time Redeem Codes
 ----------------------------------------------------------------------
 RedeemCode.OnServerEvent:Connect(function(player: Player, rawCode: any)
+	local now = os.clock()
+	if now - (lastRewardAction[player] or 0) < 0.4 then
+		return
+	end
+	lastRewardAction[player] = now
 	if typeof(rawCode) ~= "string" then
 		return
 	end
@@ -265,7 +276,8 @@ Players.PlayerAdded:Connect(function(player: Player)
 	task.spawn(refreshAllFriendBoosts)
 end)
 
-Players.PlayerRemoving:Connect(function()
+Players.PlayerRemoving:Connect(function(player: Player)
+	lastRewardAction[player] = nil
 	task.defer(refreshAllFriendBoosts)
 end)
 
