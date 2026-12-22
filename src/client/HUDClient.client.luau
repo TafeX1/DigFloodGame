@@ -1525,7 +1525,7 @@ end
 -- 4. 20-Island Cash-Only World Selector Modal
 ----------------------------------------------------------------------
 local worldBackdrop, worldModal, worldModalScale, _, worldCloseBtn =
-	makeModalShell("WorldsModal", "40 ISLANDS  (SEQUENTIAL CASH UNLOCKS)", COLOR_CYAN, 580, 540)
+	makeModalShell("WorldsModal", "10 ISLANDS  (SEQUENTIAL UNLOCKS)", COLOR_CYAN, 580, 540)
 
 local worldScroll = makeScrollPage(worldModal, "WorldList", 56, 36)
 local worldStatusLbl = Instance.new("TextLabel")
@@ -1545,8 +1545,8 @@ local worldRows: { WorldRowUI } = {}
 local activeWorldGatePos: Vector3? = nil
 
 for _, w in Config.Worlds do
-	local sub = string.format("%gx Block Value  •  Full Shops Inside", w.ValueMult)
-	local stroke, btn = makeItemRowFrame(worldScroll, w.Id, "W" .. tostring(w.Id), w.Name, sub, w.AccentColor, w.Id >= 8)
+	local sub = string.format("%s %s  •  %gx Value  •  Island Shops", w.CurrencyIcon, w.CurrencyName, w.ValueMult)
+	local stroke, btn = makeItemRowFrame(worldScroll, w.Id, "W" .. tostring(w.Id), w.Name, sub, w.AccentColor, w.Id >= 5)
 	local wid = w.Id
 	btn.MouseButton1Click:Connect(function()
 		WorldTravel:FireServer(wid)
@@ -2378,29 +2378,79 @@ task.spawn(function()
 	local backpack = leaderstats:WaitForChild("Backpack", 10)
 	local rebirths = leaderstats:WaitForChild("Rebirths", 10)
 
-	if diamonds and diamonds:IsA("IntValue") then
-		diamondsValueLabel.Text = "💎 " .. tostring(diamonds.Value)
+	if diamonds and (diamonds:IsA("NumberValue") or diamonds:IsA("IntValue")) then
+		diamondsValueLabel.Text = "💎 " .. tostring(math.floor((diamonds :: any).Value))
 		diamonds.Changed:Connect(function(val)
-			diamondsValueLabel.Text = "💎 " .. tostring(val)
+			diamondsValueLabel.Text = "💎 " .. tostring(math.floor(val))
 			popScale(diamondsScale, 1.18)
 		end)
 	end
 
-	if cash and cash:IsA("IntValue") then
-		currentCash = cash.Value
-		cashValueLabel.Text = formatCash(currentCash)
-		cash.Changed:Connect(function(val)
-			currentCash = val
-			cashValueLabel.Text = formatCash(val)
+	local function getCurrentWorldIdClient(): number
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			return 1
+		end
+		local bestId = 1
+		local bestD = math.huge
+		for _, w in Config.Worlds do
+			local d = (root.Position - w.Origin).Magnitude
+			if d < bestD then
+				bestD = d
+				bestId = w.Id
+			end
+		end
+		return bestId
+	end
+
+	local function updateActiveCurrencyDisplay(shouldPop: boolean)
+		local wid = getCurrentWorldIdClient()
+		local wDef = Config.GetWorld(wid)
+		local balAttr = player:GetAttribute(Config.GetCurrencyAttr(wid))
+		local bal = typeof(balAttr) == "number" and math.max(0, math.floor(balAttr)) or (wid == 1 and currentCash or 0)
+		cashValueLabel.Text = wDef.CurrencyIcon .. " " .. formatCash(bal):gsub("^%$", "")
+		shopCashLbl.Text = wDef.CurrencyIcon .. " " .. formatCash(bal):gsub("^%$", "") .. " " .. wDef.CurrencyName
+		if shouldPop then
 			popScale(cashScale, 1.15)
+		end
+	end
+
+	for _, w in Config.Worlds do
+		player:GetAttributeChangedSignal(Config.GetCurrencyAttr(w.Id)):Connect(function()
+			updateActiveCurrencyDisplay(true)
 			refreshShopUI()
 			refreshWorldsUI()
 			refreshRebirthUI()
 		end)
 	end
 
-	if backpack and backpack:IsA("IntValue") then
-		currentBackpack = backpack.Value
+	task.spawn(function()
+		local lastWid = 1
+		while true do
+			task.wait(0.6)
+			local wid = getCurrentWorldIdClient()
+			if wid ~= lastWid then
+				lastWid = wid
+				updateActiveCurrencyDisplay(false)
+			end
+		end
+	end)
+
+	if cash and (cash:IsA("NumberValue") or cash:IsA("IntValue")) then
+		currentCash = (cash :: any).Value
+		updateActiveCurrencyDisplay(false)
+		cash.Changed:Connect(function(val)
+			currentCash = val
+			updateActiveCurrencyDisplay(true)
+			refreshShopUI()
+			refreshWorldsUI()
+			refreshRebirthUI()
+		end)
+	end
+
+	if backpack and (backpack:IsA("NumberValue") or backpack:IsA("IntValue")) then
+		currentBackpack = (backpack :: any).Value
 		refreshBackpackDisplay(false)
 		backpack.Changed:Connect(function(val)
 			currentBackpack = val
@@ -2408,12 +2458,12 @@ task.spawn(function()
 		end)
 	end
 
-	if rebirths and rebirths:IsA("IntValue") then
-		currentRebirths = rebirths.Value
-		rebirthsValueLabel.Text = tostring(currentRebirths)
+	if rebirths and (rebirths:IsA("NumberValue") or rebirths:IsA("IntValue")) then
+		currentRebirths = (rebirths :: any).Value
+		rebirthsValueLabel.Text = tostring(math.floor(currentRebirths))
 		rebirths.Changed:Connect(function(val)
 			currentRebirths = val
-			rebirthsValueLabel.Text = tostring(val)
+			rebirthsValueLabel.Text = tostring(math.floor(val))
 			popScale(rebirthsScale, 1.18)
 			refreshShopUI()
 			refreshRebirthUI()

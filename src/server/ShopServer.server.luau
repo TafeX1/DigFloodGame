@@ -69,13 +69,67 @@ Players.PlayerRemoving:Connect(function(player)
 	lastBuy[player] = nil
 end)
 
-local function getCash(player: Player): IntValue?
+local function getCash(player: Player): NumberValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
 	local cash = leaderstats and leaderstats:FindFirstChild("Cash")
-	if cash and cash:IsA("IntValue") then
-		return cash
+	if cash and (cash:IsA("NumberValue") or cash:IsA("IntValue")) then
+		return cash :: any
 	end
 	return nil
+end
+
+local function hasWorldUnlocked(player: Player, worldId: number): boolean
+	if worldId <= 1 then
+		return true
+	end
+	local raw = player:GetAttribute("UnlockedWorlds")
+	if typeof(raw) ~= "string" then
+		return false
+	end
+	for token in string.gmatch(raw, "[^,]+") do
+		if tonumber(token) == worldId then
+			return true
+		end
+	end
+	return false
+end
+
+local function getIslandBalance(player: Player, worldId: number): number
+	local attr = Config.GetCurrencyAttr(worldId)
+	local v = player:GetAttribute(attr)
+	if typeof(v) == "number" then
+		return math.max(0, math.floor(v))
+	end
+	if worldId == 1 then
+		local c = getCash(player)
+		return c and math.max(0, math.floor(c.Value)) or 0
+	end
+	return 0
+end
+
+local function spendIslandBalance(player: Player, worldId: number, amount: number): boolean
+	local bal = getIslandBalance(player, worldId)
+	if bal < amount then
+		return false
+	end
+	local nextVal = math.max(0, math.floor(bal - amount))
+	player:SetAttribute(Config.GetCurrencyAttr(worldId), nextVal)
+	if worldId == 1 then
+		local c = getCash(player)
+		if c then
+			c.Value = nextVal
+		end
+	end
+	return true
+end
+
+local function getPlayerCurrentWorld(player: Player): number
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return MineManager.GetNearestWorldId(root.Position)
+	end
+	return 1
 end
 
 local function getAttrLevel(player: Player, attr: string, maxVal: number): number
@@ -205,15 +259,26 @@ BuyItem.OnServerEvent:Connect(function(player: Player, category: any, targetLeve
 		return
 	end
 
-	local item = def.Tiers[level]
-	local cash = getCash(player)
-	if not cash or cash.Value < item.Price then
-		local need = item.Price - (cash and cash.Value or 0)
-		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+	local item = def.Tiers[level] :: any
+	local payWorldId = getPlayerCurrentWorld(player)
+	if (category == "Shovel" or category == "Backpack") and typeof(item.WorldId) == "number" then
+		if not hasWorldUnlocked(player, item.WorldId) then
+			local wDef = Config.GetWorld(item.WorldId)
+			ShopFeedback:FireClient(player, false, "Unlock " .. wDef.Name .. " (Island " .. tostring(item.WorldId) .. ") first!")
+			return
+		end
+		payWorldId = item.WorldId
+	end
+
+	local wDef = Config.GetWorld(payWorldId)
+	local bal = getIslandBalance(player, payWorldId)
+	if bal < item.Price then
+		local need = item.Price - bal
+		ShopFeedback:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	cash.Value -= item.Price
+	spendIslandBalance(player, payWorldId, item.Price)
 	player:SetAttribute(def.OwnedAttr, level)
 	if def.EquipAttr then
 		player:SetAttribute(def.EquipAttr, level)
@@ -287,14 +352,16 @@ BuyBoost.OnServerEvent:Connect(function(player: Player, boostId: any)
 		return
 	end
 
-	local cash = getCash(player)
-	if not cash or cash.Value < item.Price then
-		local need = item.Price - (cash and cash.Value or 0)
-		ShopFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+	local payWorld = getPlayerCurrentWorld(player)
+	local wDef = Config.GetWorld(payWorld)
+	local bal = getIslandBalance(player, payWorld)
+	if bal < item.Price then
+		local need = item.Price - bal
+		ShopFeedback:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	cash.Value -= item.Price
+	spendIslandBalance(player, payWorld, item.Price)
 	local now = os.time()
 	if boostId == "Cash2x_3m" then
 		local cur = player:GetAttribute("TempBoostEnd")

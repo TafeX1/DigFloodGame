@@ -153,11 +153,11 @@ local function broadcastState(phase: string, timeLeft: number, totalTime: number
 	FloodState:FireAllClients(phase, rounded, totalTime)
 end
 
-local function getStat(player: Player, name: string): IntValue?
+local function getStat(player: Player, name: string): NumberValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
 	local stat = leaderstats and leaderstats:FindFirstChild(name)
-	if stat and stat:IsA("IntValue") then
-		return stat
+	if stat and (stat:IsA("NumberValue") or stat:IsA("IntValue")) then
+		return stat :: any
 	end
 	return nil
 end

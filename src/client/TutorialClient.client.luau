@@ -186,8 +186,8 @@ task.spawn(function()
 	local startCash = 0
 	local ls = player:WaitForChild("leaderstats", 8)
 	local cashVal = ls and ls:FindFirstChild("Cash")
-	if cashVal and cashVal:IsA("IntValue") then
-		startCash = cashVal.Value
+	if cashVal and (cashVal:IsA("NumberValue") or cashVal:IsA("IntValue")) then
+		startCash = (cashVal :: any).Value
 	end
 
 	local function updateStepUI()
@@ -214,8 +214,8 @@ task.spawn(function()
 			task.delay(3.0, cleanup)
 			return
 		end
-		if step == 2 and cashVal and cashVal:IsA("IntValue") then
-			startCash = cashVal.Value
+		if step == 2 and cashVal and (cashVal:IsA("NumberValue") or cashVal:IsA("IntValue")) then
+			startCash = (cashVal :: any).Value
 		end
 		updateStepUI()
 		TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -248,7 +248,7 @@ task.spawn(function()
 				advanceStep()
 			end
 		elseif step == 2 then
-			if cashVal and cashVal:IsA("IntValue") and cashVal.Value > startCash then
+			if cashVal and (cashVal:IsA("NumberValue") or cashVal:IsA("IntValue")) and (cashVal :: any).Value > startCash then
 				advanceStep()
 			end
 		elseif step == 3 then

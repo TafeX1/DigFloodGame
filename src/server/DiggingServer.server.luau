@@ -65,13 +65,28 @@ MineManager.Init()
 local lastSwing: { [Player]: number } = {}
 local lastSell: { [Player]: number } = {}
 
-local function getStat(player: Player, name: string): IntValue?
+local function getStat(player: Player, name: string): NumberValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
 	local stat = leaderstats and leaderstats:FindFirstChild(name)
-	if stat and stat:IsA("IntValue") then
-		return stat
+	if stat and (stat:IsA("NumberValue") or stat:IsA("IntValue")) then
+		return stat :: any
 	end
 	return nil
+end
+
+local function safeAddCurrency(player: Player, worldId: number, amount: number): number
+	local attr = Config.GetCurrencyAttr(worldId)
+	local curAttr = player:GetAttribute(attr)
+	local cur = typeof(curAttr) == "number" and curAttr or 0
+	local nextVal = math.clamp(math.floor(cur + amount), 0, 1e12)
+	player:SetAttribute(attr, nextVal)
+	if worldId == 1 then
+		local cash = getStat(player, "Cash")
+		if cash then
+			cash.Value = nextVal
+		end
+	end
+	return nextVal
 end
 
 local function getShovelLevel(player: Player): number
@@ -569,7 +584,7 @@ local function onPlayerAdded(player: Player)
 	end
 	for _, statName in { "Cash", "Diamonds", "Backpack", "Rebirths", "Escapes" } do
 		if not leaderstats:FindFirstChild(statName) then
-			local s = Instance.new("IntValue")
+			local s = Instance.new("NumberValue")
 			s.Name = statName
 			s.Value = 0
 			s.Parent = leaderstats
@@ -711,15 +726,32 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		return
 	end
 
+	-- Island-Locked Block Access:
+	-- Entering Island N with Island (N-1)'s shovel allows digging ONLY Layer 1 (top surface)
+	-- so players can earn initial Island N currency to buy Island N's first shovel & backpack.
+	-- Deeper layers (Layer 2+) strictly require an Island N shovel!
 	local shovel = Config.GetShovel(getShovelLevel(player))
-	if DIG.RequireTierForLayer and layer.Index > shovel.UnlocksLayer then
-		local needed = Config.GetShovelForLayer(layer.Index)
-		DigFeedback:FireClient(player, "Locked", {
-			Position = block.Position,
-			LayerName = layer.Name,
-			Needed = needed and needed.Name or "a better shovel",
-		})
-		return
+	if DIG.RequireTierForLayer then
+		if shovel.WorldId < blockWorldId then
+			local canSurfaceMine = (layer.Index == 1 and shovel.WorldId >= blockWorldId - 1)
+			if not canSurfaceMine then
+				local needed = Config.GetFirstShovelForWorld(blockWorldId)
+				DigFeedback:FireClient(player, "Locked", {
+					Position = block.Position,
+					LayerName = layer.Name,
+					Needed = needed.Name,
+				})
+				return
+			end
+		elseif shovel.WorldId == blockWorldId and layer.Index > shovel.UnlocksLayer then
+			local needed = Config.GetShovelForLayer(layer.Index, blockWorldId)
+			DigFeedback:FireClient(player, "Locked", {
+				Position = block.Position,
+				LayerName = layer.Name,
+				Needed = needed and needed.Name or "a better shovel",
+			})
+			return
+		end
 	end
 
 	-- Apply Rebirth Damage Bonus (+35% per Rebirth) & Crit Mastery Perk (+5% Crit per level)
@@ -749,12 +781,11 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		player:SetAttribute("BackpackItems", newItems)
 		GameHooksEvent:Fire(player, "DigBlocks", 1)
 
-		-- Auto-Sell Gamepass: auto-bank full backpack when enabled in Settings!
+		-- Auto-Sell Gamepass: auto-bank full backpack in the current island's currency!
 		if newItems >= bpTier.Capacity and player:GetAttribute("GP_AutoSell") == true and player:GetAttribute("AutoSellEnabled") == true then
 			task.defer(function()
-				local cash = getStat(player, "Cash")
 				local bp = getStat(player, "Backpack")
-				if cash and bp and bp.Value > 0 then
+				if bp and bp.Value > 0 then
 					local rawAmt = bp.Value
 					local shopMult = Config.GetMultiplier(getMultiplierLevel(player)).Multiplier
 					local rebS = getStat(player, "Rebirths")
@@ -768,9 +799,9 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 					local payout = math.max(1, math.round(rawAmt * shopMult * rebM * tempM * gpCashM * friendM * petSellM))
 					bp.Value = 0
 					player:SetAttribute("BackpackItems", 0)
-					cash.Value += payout
+					local newBal = safeAddCurrency(player, blockWorldId, payout)
 					GameHooksEvent:Fire(player, "SellCash", payout)
-					SellFeedback:FireClient(player, payout, cash.Value)
+					SellFeedback:FireClient(player, payout, newBal, blockWorldId)
 				end
 			end)
 		end
@@ -789,16 +820,13 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 			if math.random() < 0.65 then
 				local rebStat = getStat(player, "Rebirths")
 				local rebMult = 1 + (rebStat and rebStat.Value or 0) * Config.Rebirth.MultiplierPerRebirth
-				local bonusCash = math.max(30, math.round(blockVal * 8 * rebMult * luckMult))
-				local cashStat = getStat(player, "Cash")
-				if cashStat then
-					cashStat.Value += bonusCash
-				end
-				rewardText = "+$" .. tostring(bonusCash) .. " BONUS CASH!"
+				local bonusCash = math.max(20, math.round(blockVal * 6 * rebMult * luckMult))
+				safeAddCurrency(player, blockWorldId, bonusCash)
+				rewardText = "+" .. tostring(bonusCash) .. " " .. worldDef.CurrencyName:upper() .. "!"
 			else
 				local secs = math.round(30 * luckMult)
 				addTempBoost(player, secs)
-				rewardText = tostring(secs) .. "s 2x CASH BOOST!"
+				rewardText = tostring(secs) .. "s 2x PAYOUT BOOST!"
 			end
 			DigFeedback:FireAllClients("LuckyBreak", {
 				Position = result.Position,
@@ -855,13 +883,13 @@ local function hookSellZone(sellZone: BasePart)
 			return
 		end
 
-		local cash = getStat(player, "Cash")
 		local backpackStat = getStat(player, "Backpack")
-		if not cash or not backpackStat or backpackStat.Value <= 0 then
+		if not backpackStat or backpackStat.Value <= 0 then
 			return
 		end
 		lastSell[player] = now
 
+		local sellWorldId = MineManager.GetNearestWorldId(sellZone.Position)
 		local rawAmount = backpackStat.Value
 		local shopMult = Config.GetMultiplier(getMultiplierLevel(player)).Multiplier
 		local rebStat = getStat(player, "Rebirths")
@@ -876,9 +904,9 @@ local function hookSellZone(sellZone: BasePart)
 
 		backpackStat.Value = 0
 		player:SetAttribute("BackpackItems", 0)
-		cash.Value += payout
+		local newBal = safeAddCurrency(player, sellWorldId, payout)
 		GameHooksEvent:Fire(player, "SellCash", payout)
-		SellFeedback:FireClient(player, payout, cash.Value)
+		SellFeedback:FireClient(player, payout, newBal, sellWorldId)
 	end)
 end
 

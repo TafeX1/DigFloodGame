@@ -45,13 +45,41 @@ local ServerAnnouncement = getRemote(Config.Remotes.ServerAnnouncement)
 ----------------------------------------------------------------------
 local standingPad: { [Player]: BasePart } = {}
 
-local function getStat(player: Player, name: string): IntValue?
+local function getStat(player: Player, name: string): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local stat = ls and ls:FindFirstChild(name)
-	if stat and stat:IsA("IntValue") then
-		return stat
+	if stat and (stat:IsA("NumberValue") or stat:IsA("IntValue")) then
+		return stat :: any
 	end
 	return nil
+end
+
+local function getIslandBalance(player: Player, worldId: number): number
+	local v = player:GetAttribute(Config.GetCurrencyAttr(worldId))
+	if typeof(v) == "number" then
+		return math.max(0, math.floor(v))
+	end
+	if worldId == 1 then
+		local c = getStat(player, "Cash")
+		return c and math.max(0, math.floor(c.Value)) or 0
+	end
+	return 0
+end
+
+local function spendIslandBalance(player: Player, worldId: number, amount: number): boolean
+	local bal = getIslandBalance(player, worldId)
+	if bal < amount then
+		return false
+	end
+	local nextVal = math.max(0, math.floor(bal - amount))
+	player:SetAttribute(Config.GetCurrencyAttr(worldId), nextVal)
+	if worldId == 1 then
+		local c = getStat(player, "Cash")
+		if c then
+			c.Value = nextVal
+		end
+	end
+	return true
 end
 
 local function hasWorldUnlocked(player: Player, worldId: number): boolean
@@ -376,19 +404,25 @@ WorldTravel.OnServerEvent:Connect(function(player: Player, targetWorldId: any)
 
 	local worldDef = Config.GetWorld(worldId)
 	if not hasWorldUnlocked(player, worldId) then
-		-- Strict Sequential Unlocking: Island N requires Island N-1!
+		-- Strict Sequential Unlocking: Island N requires Island N-1 AND Island (N-1)'s currency!
 		if worldId > 1 and not hasWorldUnlocked(player, worldId - 1) then
 			local prevDef = Config.GetWorld(worldId - 1)
 			PortalFeedback:FireClient(player, false, "Unlock " .. prevDef.Name .. " (Island " .. tostring(worldId - 1) .. ") first!")
 			return
 		end
-		local cash = getStat(player, "Cash")
-		if not cash or cash.Value < worldDef.CashCost then
-			local need = worldDef.CashCost - (cash and cash.Value or 0)
-			PortalFeedback:FireClient(player, false, "Need $" .. tostring(need) .. " more to unlock " .. worldDef.Name .. "!")
+		local payWorldId = math.max(1, worldId - 1)
+		local payWorldDef = Config.GetWorld(payWorldId)
+		local bal = getIslandBalance(player, payWorldId)
+		if bal < worldDef.CashCost then
+			local need = worldDef.CashCost - bal
+			PortalFeedback:FireClient(
+				player,
+				false,
+				string.format("Need %d more %s to unlock %s!", need, payWorldDef.CurrencyName, worldDef.Name)
+			)
 			return
 		end
-		cash.Value -= worldDef.CashCost
+		spendIslandBalance(player, payWorldId, worldDef.CashCost)
 		unlockWorld(player, worldId)
 		if Config.MilestoneWorlds[worldId] then
 			ServerAnnouncement:FireAllClients(

@@ -146,9 +146,10 @@ local function play2D(soundId: string, volume: number, speed: number)
 	Debris:AddItem(sound, 3)
 end
 
--- Anti-clipping Sound Pool (max 3 overlapping ASMR dig sounds for smooth rhythmic hold-digging!)
+-- Anti-clipping Sound Pool + 0.09s Cooldown & Gentle 0.92-1.12 Pitch Variation
 local digPool: { Sound } = {}
 local digPoolIdx = 1
+local lastDigSfxTime = 0
 for i = 1, 3 do
 	local s = Instance.new("Sound")
 	s.Name = "DigPool_" .. tostring(i)
@@ -160,14 +161,22 @@ local function playMaterialDigSFX(layerIndex: number, isBreak: boolean, comboBoo
 	if player:GetAttribute("SfxMuted") == true then
 		return
 	end
+	local now = os.clock()
+	if isMine and not isBreak and (now - lastDigSfxTime) < 0.09 then
+		return
+	end
+	if isMine then
+		lastDigSfxTime = now
+	end
+
 	local idx = math.clamp(math.floor(layerIndex), 1, #Config.Layers)
 	local profile = Config.MaterialDigSFX[idx] or Config.MaterialDigSFX[1]
 	local soundKey = isBreak and profile.BreakSound or profile.HitSound
 	local soundId = (Config.Sounds :: any)[soundKey] or Config.Sounds.Hit
 	local basePitch = isBreak and profile.BreakPitch or profile.HitPitch
 	local baseVol = isBreak and profile.BreakVol or profile.HitVol
-	-- Subtle ear-friendly ±6% pitch variation + gentle combo pitch lift
-	local pitch = basePitch * (0.94 + math.random() * 0.12) + comboBoost
+	-- Gentle, relaxing 0.92..1.12 random pitch variation + soft combo lift
+	local pitch = basePitch * (0.92 + math.random() * 0.20) + comboBoost * 0.5
 
 	if isMine then
 		local s = digPool[digPoolIdx]
@@ -175,10 +184,10 @@ local function playMaterialDigSFX(layerIndex: number, isBreak: boolean, comboBoo
 		s:Stop()
 		s.SoundId = soundId
 		s.Volume = baseVol
-		s.PlaybackSpeed = math.clamp(pitch, 0.55, 2.2)
+		s.PlaybackSpeed = math.clamp(pitch, 0.60, 1.95)
 		s:Play()
 	else
-		play3D(soundId, pos, baseVol * 0.45, math.clamp(pitch, 0.55, 2.2))
+		play3D(soundId, pos, baseVol * 0.4, math.clamp(pitch, 0.60, 1.95))
 	end
 end
 
@@ -561,20 +570,21 @@ DigFeedback.OnClientEvent:Connect(function(kind: string, data: { [string]: any }
 	end
 end)
 
-SellFeedback.OnClientEvent:Connect(function(amount: number, _newCash: number)
+SellFeedback.OnClientEvent:Connect(function(amount: number, _newCash: number, worldId: any)
 	if typeof(amount) ~= "number" then
 		return
 	end
+	local wDef = Config.GetWorld(typeof(worldId) == "number" and worldId or 1)
 
-	play2D(Config.Sounds.CashSound, 0.9, 1.5)
+	play2D(Config.Sounds.CashSound, 0.75, 1.45)
 	task.delay(0.09, function()
-		play2D(Config.Sounds.CashSound, 0.9, 2.1)
+		play2D(Config.Sounds.CashSound, 0.75, 1.95)
 	end)
 
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
 		burst(root.Position, Color3.fromRGB(255, 220, 70), 34, 20, SPARKLE_TEXTURE, 0.9)
-		popup(root.Position + Vector3.new(0, 4, 0), "+$" .. tostring(amount) .. " SOLD!", Color3.fromRGB(90, 255, 120), 1.6)
+		popup(root.Position + Vector3.new(0, 4, 0), string.format("+%d %s!", math.floor(amount), wDef.CurrencyName), Color3.fromRGB(90, 255, 120), 1.55)
 	end
 end)

@@ -198,13 +198,13 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
 	local diamonds = ls and ls:FindFirstChild("Diamonds")
 
 	if prodKey == "Diamonds50" then
-		if diamonds and diamonds:IsA("IntValue") then
-			diamonds.Value += 50
+		if diamonds and (diamonds:IsA("NumberValue") or diamonds:IsA("IntValue")) then
+			(diamonds :: any).Value += 50
 		end
 		StoreFeedback:FireClient(player, true, "+50 Diamonds added!")
 	elseif prodKey == "Diamonds250" then
-		if diamonds and diamonds:IsA("IntValue") then
-			diamonds.Value += 250
+		if diamonds and (diamonds:IsA("NumberValue") or diamonds:IsA("IntValue")) then
+			(diamonds :: any).Value += 250
 		end
 		StoreFeedback:FireClient(player, true, "+250 Diamonds added!")
 	elseif prodKey == "ServerGoldRush" then

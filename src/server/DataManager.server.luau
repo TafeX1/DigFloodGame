@@ -100,6 +100,7 @@ type PlayerSaveData = {
 	LandSlots: number,
 	LandStoredCash: number,
 	LastLogoutTime: number,
+	IslandCurrencies: { [string]: number },
 	DailyStreak: number,
 	LastDailyClaimTime: number,
 	RedeemedCodes: { [string]: boolean },
@@ -115,13 +116,20 @@ type PlayerSaveData = {
 local loadedPlayers: { [Player]: boolean } = {}
 local nameCache: { [number]: string } = {}
 
-local function getLeaderstat(player: Player, name: string): IntValue?
+local function getLeaderstat(player: Player, name: string): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local stat = ls and ls:FindFirstChild(name)
-	if stat and stat:IsA("IntValue") then
-		return stat
+	if stat and (stat:IsA("NumberValue") or stat:IsA("IntValue")) then
+		return stat :: any
 	end
 	return nil
+end
+
+local function safeNum(v: any): number
+	if typeof(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+		return 0
+	end
+	return math.clamp(math.floor(v), 0, 1e12)
 end
 
 local function clampAttr(player: Player, name: string, maxVal: number): number
@@ -172,9 +180,18 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 	local ownedBP = clampAttr(player, "OwnedBackpackLevel", #Config.Backpacks)
 	local eqBP = math.min(ownedBP, clampAttr(player, "EquippedBackpackLevel", #Config.Backpacks))
 
+	local currencies: { [string]: number } = {}
+	for _, w in Config.Worlds do
+		local attr = Config.GetCurrencyAttr(w.Id)
+		local val = player:GetAttribute(attr)
+		currencies[tostring(w.Id)] = safeNum(val)
+	end
+	local cashVal = cash and safeNum(cash.Value) or 0
+	currencies["1"] = math.max(currencies["1"] or 0, cashVal)
+
 	return {
-		Cash = cash and math.max(0, math.floor(cash.Value)) or 0,
-		Diamonds = diamonds and math.max(0, math.floor(diamonds.Value)) or 0,
+		Cash = cashVal,
+		Diamonds = diamonds and safeNum(diamonds.Value) or 0,
 		OwnedShovelLevel = ownedShovel,
 		EquippedShovelLevel = eqShovel,
 		OwnedBackpackLevel = ownedBP,
@@ -206,6 +223,7 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 		LandSlots = landSlots,
 		LandStoredCash = storedCash,
 		LastLogoutTime = os.time(),
+		IslandCurrencies = currencies,
 		DailyStreak = math.max(0, math.floor(typeof(player:GetAttribute("DailyStreak")) == "number" and (player:GetAttribute("DailyStreak") :: number) or 0)),
 		LastDailyClaimTime = math.max(0, math.floor(typeof(player:GetAttribute("LastDailyClaimTime")) == "number" and (player:GetAttribute("LastDailyClaimTime") :: number) or 0)),
 		RedeemedCodes = decodeJsonAttr(player, "RedeemedCodesJson") or {},
@@ -288,6 +306,7 @@ local function loadPlayer(player: Player)
 		LandSlots = Config.PetSystem.BaseLandSlots,
 		LandStoredCash = 0,
 		LastLogoutTime = 0,
+		IslandCurrencies = {},
 		DailyStreak = 0,
 		LastDailyClaimTime = 0,
 		RedeemedCodes = {},
@@ -403,6 +422,11 @@ local function loadPlayer(player: Player)
 			if typeof(saved.LastLogoutTime) == "number" then
 				data.LastLogoutTime = math.max(0, math.floor(saved.LastLogoutTime))
 			end
+			if typeof(saved.IslandCurrencies) == "table" then
+				for k, v in saved.IslandCurrencies do
+					data.IslandCurrencies[tostring(k)] = safeNum(v)
+				end
+			end
 			if typeof(saved.DailyStreak) == "number" then
 				data.DailyStreak = math.clamp(math.floor(saved.DailyStreak), 0, 7)
 			end
@@ -435,22 +459,59 @@ local function loadPlayer(player: Player)
 		leaderstats.Parent = player
 	end
 
-	local function ensureStat(name: string, initial: number): IntValue
+	local function ensureStat(name: string, initial: number): NumberValue
 		local s = leaderstats:FindFirstChild(name)
-		if not s or not s:IsA("IntValue") then
-			s = Instance.new("IntValue")
-			s.Name = name
-			s.Parent = leaderstats
+		if s and not s:IsA("NumberValue") then
+			s:Destroy()
+			s = nil
 		end
-		(s :: IntValue).Value = initial
-		return s :: IntValue
+		if not s then
+			local nv = Instance.new("NumberValue")
+			nv.Name = name
+			nv.Parent = leaderstats
+			s = nv
+		end
+		(s :: NumberValue).Value = safeNum(initial)
+		return s :: NumberValue
 	end
 
-	ensureStat("Cash", data.Cash)
+	local cashStat = ensureStat("Cash", data.Cash)
 	ensureStat("Diamonds", data.Diamonds)
 	ensureStat("Backpack", 0)
 	ensureStat("Rebirths", data.Rebirths)
 	ensureStat("Escapes", data.Escapes)
+
+	-- Sync all 10 Island Currencies (Currency_W1 stays bidirectionally synced with leaderstats.Cash)
+	for _, w in Config.Worlds do
+		local attr = Config.GetCurrencyAttr(w.Id)
+		local val = if w.Id == 1 then math.max(data.Cash, data.IslandCurrencies["1"] or 0) else (data.IslandCurrencies[tostring(w.Id)] or 0)
+		player:SetAttribute(attr, safeNum(val))
+	end
+	cashStat.Value = safeNum(player:GetAttribute("Currency_W1"))
+	local syncingW1 = false
+	cashStat.Changed:Connect(function(newVal)
+		if syncingW1 then
+			return
+		end
+		syncingW1 = true
+		local clamped = safeNum(newVal)
+		if clamped ~= newVal then
+			cashStat.Value = clamped
+		end
+		player:SetAttribute("Currency_W1", clamped)
+		syncingW1 = false
+	end)
+	player:GetAttributeChangedSignal("Currency_W1"):Connect(function()
+		if syncingW1 then
+			return
+		end
+		syncingW1 = true
+		local clamped = safeNum(player:GetAttribute("Currency_W1"))
+		if cashStat.Value ~= clamped then
+			cashStat.Value = clamped
+		end
+		syncingW1 = false
+	end)
 
 	player:SetAttribute("OwnedShovelLevel", data.OwnedShovelLevel)
 	player:SetAttribute("EquippedShovelLevel", data.EquippedShovelLevel)

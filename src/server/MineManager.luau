@@ -502,7 +502,8 @@ local function buildWorld(def: Config.WorldDef): WorldState
 	makeBox("RimWalk_NZ", origin, -outer, SURFACE - 0.2, -rim, outer, walkTop, -outer, def.WalkwayColor, Enum.Material.Concrete, zone)
 	makeBox("NorthPlaza", origin, -118, SURFACE - 0.2, -138, 118, walkTop, -rim, def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.08), Enum.Material.Concrete, zone)
 
-	-- Fully Enclosed Tall Themed Perimeter Walls (160 studs tall — players cannot see outside or neighboring islands!)
+	-- Enclosed Perimeter: 56-stud solid themed cliff + tall invisible anti-bypass barrier
+	-- (Players can jetpack up to 78 studs to peek over the rim toward the next island, without crossing!)
 	local wallH = 160
 	local wallT = 10
 	local wallMat = if def.DecorType == "Crystal"
@@ -511,26 +512,28 @@ local function buildWorld(def: Config.WorldDef): WorldState
 		elseif def.DecorType == "Pillar" then Enum.Material.Sandstone
 		else Enum.Material.Rock
 	local lowerColor = def.WallColor
-	local upperColor = def.WallColor:Lerp(Color3.new(0, 0, 0), 0.25)
 
 	local function makeEnclosedWall(name: string, x1: number, z1: number, x2: number, z2: number)
-		-- Solid lower cliff/wall
-		makeBox(name .. "_Low", origin, x1, SURFACE - 4, z1, x2, SURFACE + 58, z2, lowerColor, wallMat, zone)
-		-- Solid upper cliff/wall
-		makeBox(name .. "_High", origin, x1, SURFACE + 58, z1, x2, SURFACE + wallH, z2, upperColor, wallMat, zone)
+		-- Solid 56-stud themed cliff/wall
+		makeBox(name .. "_Low", origin, x1, SURFACE - 4, z1, x2, SURFACE + 56, z2, lowerColor, wallMat, zone)
+		-- Tall invisible anti-bypass collision barrier above the rim
+		local inv = makeBox(name .. "_High", origin, x1, SURFACE + 56, z1, x2, SURFACE + wallH, z2, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, zone)
+		inv.Transparency = 1
+		inv.CanCollide = true
+		inv.CanQuery = false
+		inv.CanTouch = false
+		inv.CastShadow = false
 	end
 	makeEnclosedWall("Enclosure_PX", zoneHalf, -zoneHalf - wallT, zoneHalf + wallT, zoneHalf + wallT)
 	makeEnclosedWall("Enclosure_NX", -zoneHalf - wallT, -zoneHalf - wallT, -zoneHalf, zoneHalf + wallT)
 	makeEnclosedWall("Enclosure_PZ", -zoneHalf, zoneHalf, zoneHalf, zoneHalf + wallT)
 	makeEnclosedWall("Enclosure_NZ", -zoneHalf, -zoneHalf - wallT, zoneHalf, -zoneHalf)
 
-	-- Glowing themed accent trim bands along inner enclosure faces
-	for _, bandY in { 18, 62 } do
-		makeBox("Trim_PX", origin, zoneHalf - 0.8, SURFACE + bandY, -zoneHalf, zoneHalf, SURFACE + bandY + 1.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
-		makeBox("Trim_NX", origin, -zoneHalf, SURFACE + bandY, -zoneHalf, -zoneHalf + 0.8, SURFACE + bandY + 1.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
-		makeBox("Trim_PZ", origin, -zoneHalf, SURFACE + bandY, zoneHalf - 0.8, zoneHalf, SURFACE + bandY + 1.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
-		makeBox("Trim_NZ", origin, -zoneHalf, SURFACE + bandY, -zoneHalf, zoneHalf, SURFACE + bandY + 1.8, -zoneHalf + 0.8, def.AccentColor, Enum.Material.Neon, zone)
-	end
+	-- Glowing themed accent trim band along inner cliff face
+	makeBox("Trim_PX", origin, zoneHalf - 0.8, SURFACE + 18, -zoneHalf, zoneHalf, SURFACE + 19.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
+	makeBox("Trim_NX", origin, -zoneHalf, SURFACE + 18, -zoneHalf, -zoneHalf + 0.8, SURFACE + 19.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
+	makeBox("Trim_PZ", origin, -zoneHalf, SURFACE + 18, zoneHalf - 0.8, zoneHalf, SURFACE + 19.8, zoneHalf, def.AccentColor, Enum.Material.Neon, zone)
+	makeBox("Trim_NZ", origin, -zoneHalf, SURFACE + 18, -zoneHalf, zoneHalf, SURFACE + 19.8, -zoneHalf + 0.8, def.AccentColor, Enum.Material.Neon, zone)
 
 	-- Invisible sky ceiling cap so Jetpacks can never fly above the enclosure walls
 	local ceilCap = makeBox("SkyCap", origin, -zoneHalf - wallT, SURFACE + wallH - 4, -zoneHalf - wallT, zoneHalf + wallT, SURFACE + wallH, zoneHalf + wallT, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, zone)

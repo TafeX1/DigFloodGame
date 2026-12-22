@@ -57,11 +57,11 @@ Players.PlayerRemoving:Connect(function(p)
 	lastHatch[p] = nil
 end)
 
-local function getCash(player: Player): IntValue?
+local function getCash(player: Player): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local c = ls and ls:FindFirstChild("Cash")
-	if c and c:IsA("IntValue") then
-		return c
+	if c and (c:IsA("NumberValue") or c:IsA("IntValue")) then
+		return c :: any
 	end
 	return nil
 end
@@ -186,14 +186,27 @@ HatchEgg.OnServerEvent:Connect(function(player: Player, eggId: any)
 		return
 	end
 
-	local cash = getCash(player)
-	if not cash or cash.Value < egg.Price then
-		local need = egg.Price - (cash and cash.Value or 0)
-		HatchResult:FireClient(player, false, "Need $" .. tostring(need) .. " more!")
+	-- Charge Island Egg in that Island's currency!
+	local eggWorld = egg.WorldId or 1
+	local wDef = Config.GetWorld(eggWorld)
+	local attr = Config.GetCurrencyAttr(eggWorld)
+	local balAttr = player:GetAttribute(attr)
+	local cashObj = getCash(player)
+	local bal = typeof(balAttr) == "number" and math.max(0, math.floor(balAttr)) or (eggWorld == 1 and cashObj and cashObj.Value or 0)
+	if bal < egg.Price then
+		local need = egg.Price - bal
+		HatchResult:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	cash.Value -= egg.Price
+	local nextBal = math.max(0, math.floor(bal - egg.Price))
+	player:SetAttribute(attr, nextBal)
+	if eggWorld == 1 then
+		local cash = getCash(player)
+		if cash then
+			cash.Value = nextBal
+		end
+	end
 	local petId = rollEggPet(egg)
 	local uid = HttpService:GenerateGUID(false)
 

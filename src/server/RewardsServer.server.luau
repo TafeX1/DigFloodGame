@@ -33,11 +33,11 @@ local RewardsSync = getRemote(Config.Remotes.RewardsSync)
 local DAY_COOLDOWN = 20 * 3600 -- 20h forgiving daily window
 local STREAK_RESET_WINDOW = 48 * 3600 -- 48h streak grace window
 
-local function getStat(player: Player, name: string): IntValue?
+local function getStat(player: Player, name: string): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local s = ls and ls:FindFirstChild(name)
-	if s and s:IsA("IntValue") then
-		return s
+	if s and (s:IsA("NumberValue") or s:IsA("IntValue")) then
+		return s :: any
 	end
 	return nil
 end

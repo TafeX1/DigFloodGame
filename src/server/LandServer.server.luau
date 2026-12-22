@@ -86,20 +86,20 @@ local function formatCash(n: number): string
 	return "$" .. formatted
 end
 
-local function getCash(player: Player): IntValue?
+local function getCash(player: Player): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local c = ls and ls:FindFirstChild("Cash")
-	if c and c:IsA("IntValue") then
-		return c
+	if c and (c:IsA("NumberValue") or c:IsA("IntValue")) then
+		return c :: any
 	end
 	return nil
 end
 
-local function getDiamonds(player: Player): IntValue?
+local function getDiamonds(player: Player): NumberValue?
 	local ls = player:FindFirstChild("leaderstats")
 	local d = ls and ls:FindFirstChild("Diamonds")
-	if d and d:IsA("IntValue") then
-		return d
+	if d and (d:IsA("NumberValue") or d:IsA("IntValue")) then
+		return d :: any
 	end
 	return nil
 end

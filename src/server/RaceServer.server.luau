@@ -79,8 +79,8 @@ local function awardDiamonds(player: Player, amount: number)
 	end
 	local ls = player:FindFirstChild("leaderstats")
 	local diamonds = ls and ls:FindFirstChild("Diamonds")
-	if diamonds and diamonds:IsA("IntValue") then
-		diamonds.Value += amount
+	if diamonds and (diamonds:IsA("NumberValue") or diamonds:IsA("IntValue")) then
+		(diamonds :: any).Value += amount
 	end
 end
 
@@ -409,7 +409,7 @@ task.spawn(function()
 			-- Add Rebirth bonus Diamonds (+3 per Rebirth)
 			local ls = entry.Player:FindFirstChild("leaderstats")
 			local reb = ls and ls:FindFirstChild("Rebirths")
-			local rebBonus = (reb and reb:IsA("IntValue")) and (reb.Value * Config.Rebirth.RaceDiamondsPerRebirth) or 0
+			local rebBonus = (reb and (reb:IsA("NumberValue") or reb:IsA("IntValue"))) and ((reb :: any).Value * Config.Rebirth.RaceDiamondsPerRebirth) or 0
 			local gpMult = entry.Player:GetAttribute("GP_Diamonds2x") == true and 2 or 1
 			local reward = (baseReward + rebBonus) * gpMult
 

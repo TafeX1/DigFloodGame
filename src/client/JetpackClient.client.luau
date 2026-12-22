@@ -408,7 +408,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		fuel = math.min(currentTier.MaxFuel, fuel + baseRate * perkMult * dt)
 	end
 
-	-- Strict Max Altitude Cap (SurfaceY + 45 studs)
+	-- Bounded Island Flight Limits:
+	-- 1. Height cap (78 studs) lets players peek over the 56-stud solid rim toward the next island.
+	-- 2. Horizontal radius clamp keeps flight strictly inside the current island (cannot bypass island locks).
 	local maxY = Config.Mine.SurfaceY + JETPACK_PHYS.MaxAltitude
 	local targetLift = currentTier.UpwardSpeed
 	if isBoosting then
@@ -420,6 +422,27 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		elseif distToCap < 6 then
 			targetLift = currentTier.UpwardSpeed * (distToCap / 6)
+		end
+	end
+
+	if not grounded and player:GetAttribute("InRace") ~= true then
+		local bestW = Config.Worlds[1]
+		local bestDist = math.huge
+		for _, w in Config.Worlds do
+			local d = (root.Position - w.Origin).Magnitude
+			if d < bestDist then
+				bestDist = d
+				bestW = w
+			end
+		end
+		local maxHalf = (bestW.SafeZoneSize * 0.5) - 2
+		local dx = root.Position.X - bestW.Origin.X
+		local dz = root.Position.Z - bestW.Origin.Z
+		if math.abs(dx) > maxHalf or math.abs(dz) > maxHalf then
+			local cx = bestW.Origin.X + math.clamp(dx, -maxHalf, maxHalf)
+			local cz = bestW.Origin.Z + math.clamp(dz, -maxHalf, maxHalf)
+			root.CFrame = CFrame.new(cx, root.Position.Y, cz) * root.CFrame.Rotation
+			root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
 		end
 	end
 
