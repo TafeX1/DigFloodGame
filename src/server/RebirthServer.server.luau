@@ -326,10 +326,11 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	applyRebirthVisuals(player, char)
 	local bonusPct = math.floor(rebirths.Value * Config.Rebirth.MultiplierPerRebirth * 100)
 	local dmgPct = math.floor(rebirths.Value * Config.Rebirth.DamagePerRebirth * 100)
+	local luckPct = math.floor(rebirths.Value * Config.Rebirth.LuckPerRebirth * 100)
 	RebirthFeedback:FireClient(
 		player,
 		true,
-		string.format("REBIRTH %d! +%d%% Cash, +%d%% DMG & +1 Token!", rebirths.Value, bonusPct, dmgPct)
+		string.format("REBIRTH %d! +%d%% Currency, +%d%% DMG, +%d%% Luck & +1 Token!", rebirths.Value, bonusPct, dmgPct, luckPct)
 	)
 	ServerAnnouncement:FireAllClients(
 		"👑 REBIRTH ACHIEVED!",

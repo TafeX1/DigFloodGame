@@ -217,9 +217,10 @@ local function makeBuffPill(accent: Color3, text: string): (Frame, TextLabel)
 	return f, l
 end
 
-local cashBoostPill, cashBoostLbl = makeBuffPill(COLOR_GOLD, "⚡ 2x CASH: 30s")
+local cashBoostPill, cashBoostLbl = makeBuffPill(COLOR_GOLD, "⚡ 2x PAYOUT: 30s")
 local digBoostPill, digBoostLbl = makeBuffPill(COLOR_CYAN, "⚡ 2x DIG: 30s")
-local shieldPill, _ = makeBuffPill(COLOR_GREEN, "🛡 FLOOD SHIELD")
+local luckBoostPill, luckBoostLbl = makeBuffPill(COLOR_GREEN, "🍀 2x LUCK: 30s")
+local shieldPill, _ = makeBuffPill(COLOR_PURPLE, "🛡 FLOOD SHIELD")
 
 -- Flood Warning Banner
 local alertBanner = Instance.new("Frame")
@@ -1672,7 +1673,7 @@ for _, def in Config.PlaytimeRewards do
 	card.ZIndex = 13
 	card.Parent = giftsGridFrame
 	addCorner(card, 12)
-	local stroke = addStroke(card, def.BonusPet and COLOR_PINK or STROKE_SUBTLE, 1.8, 0.25)
+	local stroke = addStroke(card, def.FreeEggTier == 3 and COLOR_PINK or STROKE_SUBTLE, 1.8, 0.25)
 
 	local timeTag = Instance.new("TextLabel")
 	timeTag.BackgroundTransparency = 1
@@ -1886,14 +1887,16 @@ local function refreshRebirthUI()
 	local cost = Config.GetRebirthCost(currentRebirths)
 	local curCashPct = math.floor(currentRebirths * Config.Rebirth.MultiplierPerRebirth * 100)
 	local curDmgPct = math.floor(currentRebirths * Config.Rebirth.DamagePerRebirth * 100)
+	local curLuckPct = math.floor(currentRebirths * Config.Rebirth.LuckPerRebirth * 100)
 	local tokAttr = player:GetAttribute("RebirthTokens")
 	local tokens = typeof(tokAttr) == "number" and math.max(0, math.floor(tokAttr)) or 0
 
 	rebInfoLbl.Text = string.format(
-		"Rebirths: %d  (+%d%% Cash  •  +%d%% Dig DMG  •  +%d Race 💎)\nEach Rebirth grants: +100%% Cash, +35%% DMG, +3 Race 💎, +1 Token & Crown!\nKeeps: Jetpacks, Upgrades, 40 Islands, Skins, Pets & Perks",
+		"Rebirths: %d  (+%d%% Currency • +%d%% DMG • +%d%% Luck • +%d Race 💎)\nEach Rebirth: +100%% Currency, +35%% DMG, +15%% Luck, +3 Race 💎 & +1 Token!\nKeeps: Jetpacks, Upgrades, 10 Islands, Skins, Pets & Perks",
 		currentRebirths,
 		curCashPct,
 		curDmgPct,
+		curLuckPct,
 		currentRebirths * Config.Rebirth.RaceDiamondsPerRebirth
 	)
 	local canAfford = currentCash >= cost
@@ -2079,7 +2082,8 @@ local function refreshQuestsUI()
 		local row = questRows[i]
 		if q and row then
 			row.TitleLbl.Text = q.Label
-			row.ProgressLbl.Text = string.format("%d / %d  •  Reward: %s", q.Progress, q.Target, formatCash(q.Reward))
+			local rewardStr = typeof(q.RewardText) == "string" and q.RewardText or ("+" .. tostring(q.RewardDiamonds or 8) .. " 💎")
+			row.ProgressLbl.Text = string.format("%d / %d  •  Reward: %s", q.Progress, q.Target, rewardStr)
 			local pct = math.clamp(q.Progress / math.max(1, q.Target), 0, 1)
 			row.BarFill.Size = UDim2.fromScale(pct, 1)
 			if q.Progress >= q.Target then
@@ -2115,26 +2119,11 @@ end
 
 local function refreshGiftsUI()
 	local elapsed = serverElapsedOffset + (os.clock() - sessionStartClock)
-	local highestWorld = getHighestUnlockedWorldClient()
 	local readyCount = 0
 
 	for _, gRow in giftRows do
 		local def = gRow.Def
-		local scaledCash = Config.GetScaledPlaytimeCash(def.Cash, highestWorld)
-		local lines: { string } = { formatCash(scaledCash) }
-		if def.Diamonds > 0 then
-			table.insert(lines, "+" .. tostring(def.Diamonds) .. " 💎")
-		end
-		if def.BoostSeconds > 0 then
-			table.insert(lines, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Cash")
-		end
-		if def.DigBoostSeconds > 0 then
-			table.insert(lines, tostring(math.floor(def.DigBoostSeconds / 60)) .. "m 2x Dig")
-		end
-		if def.BonusPet then
-			table.insert(lines, "★ FREE TIER-3 PET!")
-		end
-		gRow.RewardLbl.Text = table.concat(lines, "\n")
+		gRow.RewardLbl.Text = def.Summary
 
 		local claimed = claimedGiftsMap[def.Index] == true
 		if claimed then
@@ -2152,7 +2141,7 @@ local function refreshGiftsUI()
 			gRow.Button.Text = formatTime(math.ceil(def.Seconds - elapsed))
 			gRow.Button.BackgroundColor3 = Color3.fromRGB(45, 52, 70)
 			gRow.Button.TextColor3 = COLOR_MUTED
-			gRow.Stroke.Color = def.BonusPet and COLOR_PINK or STROKE_SUBTLE
+			gRow.Stroke.Color = def.FreeEggTier == 3 and COLOR_PINK or STROKE_SUBTLE
 		end
 	end
 
@@ -2344,6 +2333,7 @@ for _, attr in {
 	"Perk_AutoCollect",
 	"Perk_CritChance",
 	"Perk_JetpackRecharge",
+	"Perk_UpgradeDiscount",
 } do
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		refreshShopUI()
@@ -2869,6 +2859,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 		digBoostPill.Visible = digLeft > 0
 		if digLeft > 0 then
 			digBoostLbl.Text = "⚡ 2x DIG: " .. formatTime(digLeft)
+		end
+
+		local luckEnd = player:GetAttribute("TempLuckBoostEnd")
+		local luckLeft = typeof(luckEnd) == "number" and (luckEnd - os.time()) or 0
+		luckBoostPill.Visible = luckLeft > 0
+		if luckLeft > 0 then
+			luckBoostLbl.Text = "🍀 2x LUCK: " .. formatTime(luckLeft)
 		end
 
 		shieldPill.Visible = player:GetAttribute("HasFloodShield") == true

@@ -809,6 +809,14 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		if result.IsLucky then
 			GameHooksEvent:Fire(player, "LuckyBlocks", 1)
 			local luckMult = Config.GetLuckyUpgrade(getLuckyLevel(player)).BonusMult
+			local rebStatL = getStat(player, "Rebirths")
+			if rebStatL and rebStatL.Value > 0 then
+				luckMult *= (1 + rebStatL.Value * Config.Rebirth.LuckPerRebirth)
+			end
+			local tempLuckEnd = player:GetAttribute("TempLuckBoostEnd")
+			if typeof(tempLuckEnd) == "number" and tempLuckEnd > os.time() then
+				luckMult *= 2.0
+			end
 			if player:GetAttribute("GP_VIP") == true then
 				luckMult *= 1.15
 			end

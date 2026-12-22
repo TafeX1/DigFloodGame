@@ -126,22 +126,36 @@ export type PlaytimeRewardDef = {
 	Index: number,
 	Seconds: number,
 	Label: string,
-	Cash: number,
+	Summary: string,
 	Diamonds: number,
 	BoostSeconds: number,
 	DigBoostSeconds: number,
-	BonusPet: boolean,
+	LuckBoostSeconds: number,
+	RebirthTokens: number,
+	FreeEggTier: number,
 }
 
-export type ChallengeTemplate = { Type: string, LabelFormat: string, BaseTarget: number, BaseReward: number }
+export type ChallengeTemplate = {
+	Type: string,
+	LabelFormat: string,
+	BaseTarget: number,
+	BaseDiamonds: number,
+	BoostType: string,
+	BoostSeconds: number,
+}
 
 export type PetDef = {
 	Id: string,
 	WorldId: number,
+	Tier: number,
+	TierLabel: string,
 	Name: string,
 	Species: string,
 	Rarity: string,
 	CashPerSec: number,
+	BaseSellBonus: number,
+	BaseSpeedBonus: number,
+	BaseDigBonus: number,
 	BodyColor: Color3,
 	AccentColor: Color3,
 	NeonGlow: boolean,
@@ -151,6 +165,8 @@ export type EggPoolEntry = { PetId: string, Weight: number }
 export type EggDef = {
 	Id: string,
 	WorldId: number,
+	Tier: number,
+	TierLabel: string,
 	Name: string,
 	Price: number,
 	EggColor: Color3,
@@ -397,6 +413,7 @@ Config.BoostItems = {
 Config.Rebirth = {
 	MultiplierPerRebirth = 1.0,
 	DamagePerRebirth = 0.35,
+	LuckPerRebirth = 0.15,
 	RaceDiamondsPerRebirth = 3,
 	TokensPerRebirth = 1,
 }
@@ -406,6 +423,7 @@ Config.RebirthPerks = {
 	{ Id = "AutoCollect", Name = "Auto-Collect Land", Description = "Automatically banks Land Pet Cash every 5s", MaxLevel = 1, TokenCost = 2, Color = Color3.fromRGB(65, 225, 115) },
 	{ Id = "CritChance", Name = "Critical Mastery", Description = "+5% Critical Dig Chance per level (2x DMG)", MaxLevel = 5, TokenCost = 1, Color = Color3.fromRGB(255, 205, 45) },
 	{ Id = "JetpackRecharge", Name = "Turbo Recharge", Description = "+25% Faster Jetpack Fuel Recharge per level", MaxLevel = 5, TokenCost = 1, Color = Color3.fromRGB(55, 195, 255) },
+	{ Id = "UpgradeDiscount", Name = "Tycoon Discount", Description = "-8% Shop & Upgrade Cost per level (up to -40%!)", MaxLevel = 5, TokenCost = 1, Color = Color3.fromRGB(255, 115, 185) },
 } :: { RebirthPerkDef }
 
 function Config.GetRebirthPerk(perkId: string): RebirthPerkDef?
@@ -471,17 +489,17 @@ Config.JetpackSkins = {
 } :: { JetpackSkinDef }
 
 ----------------------------------------------------------------------
--- 8 Upgraded Playtime Rewards (Island-Scaled, Capped to Scarce Economy)
+-- 8 Reworked Playtime Rewards (Boosts, Diamonds, Free Egg Hatches & Rebirth Token!)
 ----------------------------------------------------------------------
 Config.PlaytimeRewards = {
-	{ Index = 1, Seconds = 120, Label = "2m", Cash = 120, Diamonds = 0, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 2, Seconds = 300, Label = "5m", Cash = 280, Diamonds = 5, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 3, Seconds = 600, Label = "10m", Cash = 520, Diamonds = 0, BoostSeconds = 120, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 4, Seconds = 900, Label = "15m", Cash = 950, Diamonds = 10, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 5, Seconds = 1500, Label = "25m", Cash = 1800, Diamonds = 0, BoostSeconds = 0, DigBoostSeconds = 180, BonusPet = false },
-	{ Index = 6, Seconds = 2100, Label = "35m", Cash = 3200, Diamonds = 18, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 7, Seconds = 2700, Label = "45m", Cash = 5500, Diamonds = 25, BoostSeconds = 240, DigBoostSeconds = 0, BonusPet = false },
-	{ Index = 8, Seconds = 3600, Label = "60m", Cash = 9500, Diamonds = 40, BoostSeconds = 0, DigBoostSeconds = 0, BonusPet = true },
+	{ Index = 1, Seconds = 120, Label = "2m", Summary = "2m 2x Currency\n+5 💎", Diamonds = 5, BoostSeconds = 120, DigBoostSeconds = 0, LuckBoostSeconds = 0, RebirthTokens = 0, FreeEggTier = 0 },
+	{ Index = 2, Seconds = 300, Label = "5m", Summary = "3m 2x Luck\n+10 💎", Diamonds = 10, BoostSeconds = 0, DigBoostSeconds = 0, LuckBoostSeconds = 180, RebirthTokens = 0, FreeEggTier = 0 },
+	{ Index = 3, Seconds = 600, Label = "10m", Summary = "3m 2x Dig\n+15 💎", Diamonds = 15, BoostSeconds = 0, DigBoostSeconds = 180, LuckBoostSeconds = 0, RebirthTokens = 0, FreeEggTier = 0 },
+	{ Index = 4, Seconds = 900, Label = "15m", Summary = "FREE Island Egg\n+15 💎", Diamonds = 15, BoostSeconds = 0, DigBoostSeconds = 0, LuckBoostSeconds = 0, RebirthTokens = 0, FreeEggTier = 1 },
+	{ Index = 5, Seconds = 1500, Label = "25m", Summary = "5m 2x Currency\n+25 💎", Diamonds = 25, BoostSeconds = 300, DigBoostSeconds = 0, LuckBoostSeconds = 0, RebirthTokens = 0, FreeEggTier = 0 },
+	{ Index = 6, Seconds = 2100, Label = "35m", Summary = "5m 2x Luck\n+35 💎", Diamonds = 35, BoostSeconds = 0, DigBoostSeconds = 0, LuckBoostSeconds = 300, RebirthTokens = 0, FreeEggTier = 0 },
+	{ Index = 7, Seconds = 2700, Label = "45m", Summary = "+1 Rebirth Token\n+40 💎", Diamonds = 40, BoostSeconds = 0, DigBoostSeconds = 0, LuckBoostSeconds = 0, RebirthTokens = 1, FreeEggTier = 0 },
+	{ Index = 8, Seconds = 3600, Label = "60m", Summary = "FREE Mythic Egg!\n+60 💎", Diamonds = 60, BoostSeconds = 0, DigBoostSeconds = 0, LuckBoostSeconds = 0, RebirthTokens = 0, FreeEggTier = 3 },
 } :: { PlaytimeRewardDef }
 
 function Config.GetScaledPlaytimeCash(baseCash: number, highestWorldId: number): number
@@ -490,14 +508,14 @@ function Config.GetScaledPlaytimeCash(baseCash: number, highestWorldId: number):
 end
 
 Config.ChallengePool = {
-	{ Type = "DigBlocks", LabelFormat = "Dig %d Blocks", BaseTarget = 40, BaseReward = 180 },
-	{ Type = "SurviveFloods", LabelFormat = "Survive %d Floods", BaseTarget = 2, BaseReward = 300 },
-	{ Type = "SellCash", LabelFormat = "Sell %d Worth of Ore", BaseTarget = 500, BaseReward = 350 },
-	{ Type = "LuckyBlocks", LabelFormat = "Break %d Lucky Blocks", BaseTarget = 2, BaseReward = 450 },
+	{ Type = "DigBlocks", LabelFormat = "Dig %d Blocks", BaseTarget = 40, BaseDiamonds = 8, BoostType = "Dig", BoostSeconds = 120 },
+	{ Type = "SurviveFloods", LabelFormat = "Survive %d Floods", BaseTarget = 2, BaseDiamonds = 12, BoostType = "Cash", BoostSeconds = 180 },
+	{ Type = "SellCash", LabelFormat = "Sell %d Worth of Ore", BaseTarget = 500, BaseDiamonds = 10, BoostType = "Luck", BoostSeconds = 180 },
+	{ Type = "LuckyBlocks", LabelFormat = "Break %d Lucky Blocks", BaseTarget = 2, BaseDiamonds = 15, BoostType = "Cash", BoostSeconds = 240 },
 } :: { ChallengeTemplate }
 
 ----------------------------------------------------------------------
--- 10 Island-Specific Eggs & 30 Unique Island-Tier Pets + Royal Phoenix
+-- 30 Multi-Tier Eggs (3 Tiers per Island x 10 Islands) & 30 Distinct Island Pets
 ----------------------------------------------------------------------
 Config.RarityColors = {
 	Common = Color3.fromRGB(185, 195, 210),
@@ -518,59 +536,93 @@ do
 		{ "Crab", "Slime", "Dragon" },
 		{ "Mole", "Bird", "Golem" },
 	}
+	local tierMeta = {
+		{ Tier = 1, Label = "Budget", EggSuffix = "Basic Egg", PriceMult = 1, CpsMult = 1.0, SellB = 0.02, SpdB = 0.01, DigB = 0.02 },
+		{ Tier = 2, Label = "Rare", EggSuffix = "Rare Egg", PriceMult = 3.8, CpsMult = 2.8, SellB = 0.05, SpdB = 0.025, DigB = 0.04 },
+		{ Tier = 3, Label = "Mythic", EggSuffix = "Mythic Egg", PriceMult = 14.0, CpsMult = 7.5, SellB = 0.12, SpdB = 0.05, DigB = 0.08 },
+	}
+
 	for _, w in Config.Worlds do
 		local id = w.Id
-		local eggId = "Egg_W" .. tostring(id)
-		local eggPrice = if id == 1 then 450 else roundNice(450 * math.pow(2.45, id - 1))
-		local baseCps = if id == 1 then 2 else math.max(3, math.round(2 * math.pow(2.1, id - 1)))
+		local baseEggPrice = if id == 1 then 400 else roundNice(400 * math.pow(2.35, id - 1))
+		local baseCps = if id == 1 then 2 else math.max(3, math.round(2 * math.pow(2.05, id - 1)))
 		local spSet = speciesCycle[((id - 1) % #speciesCycle) + 1]
 		local rarities = if id <= 3
-			then { "Common", "Rare", "Epic" }
-			elseif id <= 7 then { "Uncommon", "Epic", "Legendary" }
+			then { "Common", "Rare", "Legendary" }
+			elseif id <= 7 then { "Uncommon", "Epic", "Mythic" }
 			else { "Rare", "Legendary", "Mythic" }
 
-		local pool: { EggPoolEntry } = {}
-		local weights = { 62, 28, 10 }
-		local cpsMults = { 1, 2.2, 4.8 }
-
+		local worldPetIds: { string } = {}
 		for tier = 1, 3 do
+			local tm = tierMeta[tier]
 			local petId = string.format("Pet_W%d_%d", id, tier)
-			local petName = string.format("%s %s", w.ThemePrefix, tier == 1 and spSet[1] or (tier == 2 and spSet[2] or (spSet[3] .. " Titan")))
+			local petName = string.format(
+				"%s %s",
+				w.ThemePrefix,
+				tier == 1 and spSet[1] or (tier == 2 and spSet[2] or (spSet[3] .. " Titan"))
+			)
 			local bodyCol = tier == 1 and w.GroundColor:Lerp(w.AccentColor, 0.35)
 				or (tier == 2 and w.AccentColor or w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.25))
 			local accCol = tier == 3 and Color3.fromRGB(255, 235, 110) or w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.4)
+			local islandScale = 1 + (id - 1) * 0.25
 			Config.Pets[petId] = {
 				Id = petId,
 				WorldId = id,
+				Tier = tier,
+				TierLabel = tm.Label,
 				Name = petName,
 				Species = spSet[tier],
 				Rarity = rarities[tier],
-				CashPerSec = math.max(1, math.round(baseCps * cpsMults[tier])),
+				CashPerSec = math.max(1, math.round(baseCps * tm.CpsMult)),
+				BaseSellBonus = math.round(tm.SellB * islandScale * 100) / 100,
+				BaseSpeedBonus = math.round(tm.SpdB * (1 + (id - 1) * 0.1) * 1000) / 1000,
+				BaseDigBonus = math.round(tm.DigB * islandScale * 100) / 100,
 				BodyColor = bodyCol,
 				AccentColor = accCol,
 				NeonGlow = tier >= 2,
 			}
-			table.insert(pool, { PetId = petId, Weight = weights[tier] })
+			worldPetIds[tier] = petId
 		end
 
-		table.insert(Config.Eggs, {
-			Id = eggId,
-			WorldId = id,
-			Name = w.ThemePrefix .. " Egg",
-			Price = eggPrice,
-			EggColor = w.GroundColor:Lerp(w.AccentColor, 0.45),
-			AccentColor = w.AccentColor,
-			Pool = pool,
-		})
+		for tier = 1, 3 do
+			local tm = tierMeta[tier]
+			local eggId = string.format("Egg_W%d_T%d", id, tier)
+			local pool: { EggPoolEntry } = if tier == 1
+				then { { PetId = worldPetIds[1], Weight = 82 }, { PetId = worldPetIds[2], Weight = 18 } }
+				elseif tier == 2 then { { PetId = worldPetIds[1], Weight = 25 }, { PetId = worldPetIds[2], Weight = 62 }, { PetId = worldPetIds[3], Weight = 13 } }
+				else { { PetId = worldPetIds[2], Weight = 35 }, { PetId = worldPetIds[3], Weight = 65 } }
+
+			local eggCol = if tier == 1
+				then w.GroundColor:Lerp(Color3.new(1, 1, 1), 0.25)
+				elseif tier == 2 then w.AccentColor
+				else Color3.fromRGB(255, 205, 55):Lerp(w.AccentColor, 0.35)
+
+			table.insert(Config.Eggs, {
+				Id = eggId,
+				WorldId = id,
+				Tier = tier,
+				TierLabel = tm.Label,
+				Name = w.ThemePrefix .. " " .. tm.EggSuffix,
+				Price = roundNice(baseEggPrice * tm.PriceMult),
+				EggColor = eggCol,
+				AccentColor = tier == 3 and Color3.fromRGB(255, 215, 55) or w.AccentColor,
+				Pool = pool,
+			})
+		end
 	end
 
 	Config.Pets["RoyalPhoenix"] = {
 		Id = "RoyalPhoenix",
 		WorldId = 1,
+		Tier = 3,
+		TierLabel = "Mythic",
 		Name = "Royal Phoenix",
 		Species = "Dragon",
 		Rarity = "Mythic",
-		CashPerSec = 95,
+		CashPerSec = 140,
+		BaseSellBonus = 0.25,
+		BaseSpeedBonus = 0.08,
+		BaseDigBonus = 0.15,
 		BodyColor = Color3.fromRGB(255, 195, 35),
 		AccentColor = Color3.fromRGB(255, 65, 145),
 		NeonGlow = true,
@@ -597,13 +649,13 @@ Config.Monetization = {
 }
 
 Config.DailyRewards = {
-	{ Day = 1, Label = "Day 1", Desc = "Scaling Coins", Cash = 400, Diamonds = 0, BoostSeconds = 0, PetId = nil },
-	{ Day = 2, Label = "Day 2", Desc = "+15 Diamonds", Cash = 0, Diamonds = 15, BoostSeconds = 0, PetId = nil },
-	{ Day = 3, Label = "Day 3", Desc = "2x Payout (5m)", Cash = 0, Diamonds = 0, BoostSeconds = 300, PetId = nil },
-	{ Day = 4, Label = "Day 4", Desc = "+35 Diamonds", Cash = 0, Diamonds = 35, BoostSeconds = 0, PetId = nil },
-	{ Day = 5, Label = "Day 5", Desc = "Big Coins", Cash = 2800, Diamonds = 0, BoostSeconds = 0, PetId = nil },
-	{ Day = 6, Label = "Day 6", Desc = "+75 Diamonds", Cash = 0, Diamonds = 75, BoostSeconds = 0, PetId = nil },
-	{ Day = 7, Label = "Day 7", Desc = "Royal Phoenix!", Cash = 0, Diamonds = 50, BoostSeconds = 0, PetId = "RoyalPhoenix" },
+	{ Day = 1, Label = "Day 1", Desc = "3m 2x Luck + 10 💎", Cash = 0, Diamonds = 10, BoostSeconds = 0, LuckBoostSeconds = 180, PetId = nil },
+	{ Day = 2, Label = "Day 2", Desc = "+20 Diamonds", Cash = 0, Diamonds = 20, BoostSeconds = 0, LuckBoostSeconds = 0, PetId = nil },
+	{ Day = 3, Label = "Day 3", Desc = "5m 2x Payout + 15 💎", Cash = 0, Diamonds = 15, BoostSeconds = 300, LuckBoostSeconds = 0, PetId = nil },
+	{ Day = 4, Label = "Day 4", Desc = "+40 Diamonds", Cash = 0, Diamonds = 40, BoostSeconds = 0, LuckBoostSeconds = 0, PetId = nil },
+	{ Day = 5, Label = "Day 5", Desc = "5m 2x Luck + 35 💎", Cash = 0, Diamonds = 35, BoostSeconds = 0, LuckBoostSeconds = 300, PetId = nil },
+	{ Day = 6, Label = "Day 6", Desc = "+80 Diamonds", Cash = 0, Diamonds = 80, BoostSeconds = 0, LuckBoostSeconds = 0, PetId = nil },
+	{ Day = 7, Label = "Day 7", Desc = "Royal Phoenix + 60 💎", Cash = 0, Diamonds = 60, BoostSeconds = 0, LuckBoostSeconds = 0, PetId = "RoyalPhoenix" },
 }
 
 Config.Codes = {
@@ -868,8 +920,19 @@ function Config.GetEgg(eggId: string): EggDef?
 	end
 	return nil
 end
+function Config.GetEggsForWorld(worldId: number): { EggDef }
+	local w = math.clamp(math.floor(worldId), 1, #Config.Worlds)
+	local out: { EggDef } = {}
+	for _, egg in Config.Eggs do
+		if egg.WorldId == w then
+			table.insert(out, egg)
+		end
+	end
+	return out
+end
 function Config.GetEggForWorld(worldId: number): EggDef
-	return Config.Eggs[math.clamp(math.floor(worldId), 1, #Config.Eggs)]
+	local list = Config.GetEggsForWorld(worldId)
+	return list[1] or Config.Eggs[1]
 end
 function Config.GetLayerForRow(row: number): MineLayer
 	local index = math.clamp(math.ceil(row / Config.Mine.RowsPerLayer), 1, #Config.Layers)

@@ -49,7 +49,10 @@ type ActiveQuest = {
 	Label: string,
 	Progress: number,
 	Target: number,
-	Reward: number,
+	RewardDiamonds: number,
+	BoostType: string,
+	BoostSeconds: number,
+	RewardText: string,
 	Tier: number,
 }
 
@@ -114,18 +117,33 @@ local function addTempDigBoost(player: Player, seconds: number)
 	player:SetAttribute("TempDigBoostEnd", base + seconds)
 end
 
+local function addTempLuckBoost(player: Player, seconds: number)
+	if seconds <= 0 then
+		return
+	end
+	local now = os.time()
+	local cur = player:GetAttribute("TempLuckBoostEnd")
+	local base = typeof(cur) == "number" and math.max(now, cur) or now
+	player:SetAttribute("TempLuckBoostEnd", base + seconds)
+end
+
 local function makeQuest(templateIdx: number, tier: number): ActiveQuest
 	local pool = Config.ChallengePool
 	local tmpl = pool[((templateIdx - 1) % #pool) + 1]
 	local scale = 1 + (tier - 1) * 0.65
 	local target = math.max(1, math.round(tmpl.BaseTarget * scale))
-	local reward = math.round(tmpl.BaseReward * (1 + (tier - 1) * 0.85))
+	local rewardDiamonds = tmpl.BaseDiamonds + (tier - 1) * 4
+	local boostSecs = tmpl.BoostSeconds + math.min(180, (tier - 1) * 30)
+	local boostName = if tmpl.BoostType == "Luck" then "2x Luck" elseif tmpl.BoostType == "Dig" then "2x Dig" else "2x Currency"
 	return {
 		Type = tmpl.Type,
 		Label = string.format(tmpl.LabelFormat, target),
 		Progress = 0,
 		Target = target,
-		Reward = reward,
+		RewardDiamonds = rewardDiamonds,
+		BoostType = tmpl.BoostType,
+		BoostSeconds = boostSecs,
+		RewardText = string.format("+%d 💎 + %dm %s", rewardDiamonds, math.floor(boostSecs / 60), boostName),
 		Tier = tier,
 	}
 end
@@ -178,13 +196,21 @@ local function initPlayer(player: Player)
 			for i = 1, 3 do
 				local q = decoded[i]
 				if typeof(q) == "table" and typeof(q.Type) == "string" and typeof(q.Target) == "number" then
+					local qTier = typeof(q.Tier) == "number" and q.Tier or 1
+					local rDia = typeof(q.RewardDiamonds) == "number" and q.RewardDiamonds or (8 + (qTier - 1) * 4)
+					local bType = typeof(q.BoostType) == "string" and q.BoostType or "Cash"
+					local bSecs = typeof(q.BoostSeconds) == "number" and q.BoostSeconds or 120
+					local bName = if bType == "Luck" then "2x Luck" elseif bType == "Dig" then "2x Dig" else "2x Currency"
 					table.insert(quests, {
 						Type = q.Type,
 						Label = typeof(q.Label) == "string" and q.Label or q.Type,
 						Progress = typeof(q.Progress) == "number" and q.Progress or 0,
 						Target = q.Target,
-						Reward = typeof(q.Reward) == "number" and q.Reward or 150,
-						Tier = typeof(q.Tier) == "number" and q.Tier or 1,
+						RewardDiamonds = rDia,
+						BoostType = bType,
+						BoostSeconds = bSecs,
+						RewardText = string.format("+%d 💎 + %dm %s", rDia, math.floor(bSecs / 60), bName),
+						Tier = qTier,
 					})
 				end
 			end
@@ -256,28 +282,34 @@ local function grantSingleGift(player: Player, state: PlayerProgress, idx: numbe
 
 	state.ClaimedGifts[idx] = true
 	local highestWorld = getHighestUnlockedWorld(player)
-	local scaledCash = Config.GetScaledPlaytimeCash(def.Cash, highestWorld)
+	local parts: { string } = {}
 
-	local cash = getCash(player)
-	if cash and scaledCash > 0 then
-		cash.Value += scaledCash
-	end
 	if def.Diamonds > 0 then
 		local diamonds = getDiamonds(player)
 		if diamonds then
 			diamonds.Value += def.Diamonds
 		end
+		table.insert(parts, "+" .. tostring(def.Diamonds) .. " 💎")
 	end
 	if def.BoostSeconds > 0 then
 		addTempBoost(player, def.BoostSeconds)
+		table.insert(parts, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Currency")
 	end
 	if def.DigBoostSeconds > 0 then
 		addTempDigBoost(player, def.DigBoostSeconds)
+		table.insert(parts, tostring(math.floor(def.DigBoostSeconds / 60)) .. "m 2x Dig")
 	end
-
-	local petMsg = ""
-	if def.BonusPet then
-		local petId = string.format("Pet_W%d_3", highestWorld)
+	if def.LuckBoostSeconds > 0 then
+		addTempLuckBoost(player, def.LuckBoostSeconds)
+		table.insert(parts, tostring(math.floor(def.LuckBoostSeconds / 60)) .. "m 2x Luck")
+	end
+	if def.RebirthTokens > 0 then
+		local curT = player:GetAttribute("RebirthTokens")
+		player:SetAttribute("RebirthTokens", (typeof(curT) == "number" and math.floor(curT) or 0) + def.RebirthTokens)
+		table.insert(parts, "+" .. tostring(def.RebirthTokens) .. " Rebirth Token")
+	end
+	if def.FreeEggTier > 0 then
+		local petId = string.format("Pet_W%d_%d", highestWorld, math.clamp(def.FreeEggTier, 1, 3))
 		local petDef = Config.GetPet(petId)
 		local petHooks = ServerStorage:FindFirstChild("PetHooks")
 		if petDef and petHooks and petHooks:IsA("BindableEvent") then
@@ -285,21 +317,11 @@ local function grantSingleGift(player: Player, state: PlayerProgress, idx: numbe
 				uid = HttpService:GenerateGUID(false),
 				petId = petId,
 			})
-			petMsg = " + FREE " .. petDef.Name .. "!"
+			table.insert(parts, "FREE " .. petDef.Name .. "!")
 		end
 	end
 
-	local parts: { string } = { "+$" .. tostring(scaledCash) }
-	if def.Diamonds > 0 then
-		table.insert(parts, "+" .. tostring(def.Diamonds) .. " 💎")
-	end
-	if def.BoostSeconds > 0 then
-		table.insert(parts, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Cash")
-	end
-	if def.DigBoostSeconds > 0 then
-		table.insert(parts, tostring(math.floor(def.DigBoostSeconds / 60)) .. "m 2x Dig")
-	end
-	return true, "Claimed " .. table.concat(parts, " • ") .. petMsg
+	return true, "Claimed " .. table.concat(parts, " • ")
 end
 
 ClaimGift.OnServerEvent:Connect(function(player: Player, index: any)
@@ -347,17 +369,25 @@ ClaimQuest.OnServerEvent:Connect(function(player: Player, slot: any)
 		return
 	end
 
-	local reward = q.Reward
+	local rewardDia = q.RewardDiamonds or 8
 	local nextTier = q.Tier + 1
-	local cash = getCash(player)
-	if cash then
-		cash.Value += reward
+	local diamonds = getDiamonds(player)
+	if diamonds then
+		diamonds.Value += rewardDia
+	end
+	if q.BoostType == "Luck" then
+		addTempLuckBoost(player, q.BoostSeconds or 120)
+	elseif q.BoostType == "Dig" then
+		addTempDigBoost(player, q.BoostSeconds or 120)
+	else
+		addTempBoost(player, q.BoostSeconds or 120)
 	end
 
+	local msg = "Quest Complete! " .. (q.RewardText or ("+" .. tostring(rewardDia) .. " 💎"))
 	state.Quests[i] = makeQuest(state.NextTemplateIdx, nextTier)
 	state.NextTemplateIdx += 1
 	saveChallengesToAttr(player, state)
-	syncClient(player, string.format("Quest Complete! +$%d Cash!", reward))
+	syncClient(player, msg)
 end)
 
 print("[ProgressionServer] Playtime Rewards & Challenges ready")

@@ -123,6 +123,15 @@ local function spendIslandBalance(player: Player, worldId: number, amount: numbe
 	return true
 end
 
+local function getDiscountedPrice(player: Player, basePrice: number): number
+	if basePrice <= 0 then
+		return 0
+	end
+	local discAttr = player:GetAttribute("Perk_UpgradeDiscount")
+	local discLvl = typeof(discAttr) == "number" and math.clamp(math.floor(discAttr), 0, 5) or 0
+	return math.max(1, math.round(basePrice * (1 - discLvl * 0.08)))
+end
+
 local function getPlayerCurrentWorld(player: Player): number
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -271,14 +280,15 @@ BuyItem.OnServerEvent:Connect(function(player: Player, category: any, targetLeve
 	end
 
 	local wDef = Config.GetWorld(payWorldId)
+	local finalPrice = getDiscountedPrice(player, item.Price)
 	local bal = getIslandBalance(player, payWorldId)
-	if bal < item.Price then
-		local need = item.Price - bal
+	if bal < finalPrice then
+		local need = finalPrice - bal
 		ShopFeedback:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	spendIslandBalance(player, payWorldId, item.Price)
+	spendIslandBalance(player, payWorldId, finalPrice)
 	player:SetAttribute(def.OwnedAttr, level)
 	if def.EquipAttr then
 		player:SetAttribute(def.EquipAttr, level)
@@ -354,14 +364,15 @@ BuyBoost.OnServerEvent:Connect(function(player: Player, boostId: any)
 
 	local payWorld = getPlayerCurrentWorld(player)
 	local wDef = Config.GetWorld(payWorld)
+	local finalPrice = getDiscountedPrice(player, item.Price)
 	local bal = getIslandBalance(player, payWorld)
-	if bal < item.Price then
-		local need = item.Price - bal
+	if bal < finalPrice then
+		local need = finalPrice - bal
 		ShopFeedback:FireClient(player, false, string.format("Need %d more %s!", need, wDef.CurrencyName))
 		return
 	end
 
-	spendIslandBalance(player, payWorld, item.Price)
+	spendIslandBalance(player, payWorld, finalPrice)
 	local now = os.time()
 	if boostId == "Cash2x_3m" then
 		local cur = player:GetAttribute("TempBoostEnd")

@@ -210,6 +210,7 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 			AutoCollect = math.max(0, math.floor(typeof(player:GetAttribute("Perk_AutoCollect")) == "number" and (player:GetAttribute("Perk_AutoCollect") :: number) or 0)),
 			CritChance = math.max(0, math.floor(typeof(player:GetAttribute("Perk_CritChance")) == "number" and (player:GetAttribute("Perk_CritChance") :: number) or 0)),
 			JetpackRecharge = math.max(0, math.floor(typeof(player:GetAttribute("Perk_JetpackRecharge")) == "number" and (player:GetAttribute("Perk_JetpackRecharge") :: number) or 0)),
+			UpgradeDiscount = math.max(0, math.floor(typeof(player:GetAttribute("Perk_UpgradeDiscount")) == "number" and (player:GetAttribute("Perk_UpgradeDiscount") :: number) or 0)),
 		},
 		TutorialCompleted = player:GetAttribute("TutorialCompleted") == true,
 		UnlockedWorlds = strAttr(player, "UnlockedWorlds", "1"),
@@ -293,7 +294,7 @@ local function loadPlayer(player: Player)
 		Escapes = 0,
 		Rebirths = 0,
 		RebirthTokens = 0,
-		RebirthPerks = { ExtraPetSlots = 0, AutoCollect = 0, CritChance = 0, JetpackRecharge = 0 },
+		RebirthPerks = { ExtraPetSlots = 0, AutoCollect = 0, CritChance = 0, JetpackRecharge = 0, UpgradeDiscount = 0 },
 		TutorialCompleted = false,
 		UnlockedWorlds = "1",
 		OwnedShovelSkins = "Classic",
@@ -561,6 +562,8 @@ local function loadPlayer(player: Player)
 	player:SetAttribute("Perk_AutoCollect", data.RebirthPerks.AutoCollect or 0)
 	player:SetAttribute("Perk_CritChance", data.RebirthPerks.CritChance or 0)
 	player:SetAttribute("Perk_JetpackRecharge", data.RebirthPerks.JetpackRecharge or 0)
+	player:SetAttribute("Perk_UpgradeDiscount", data.RebirthPerks.UpgradeDiscount or 0)
+	player:SetAttribute("TempLuckBoostEnd", 0)
 	player:SetAttribute("TutorialCompleted", data.TutorialCompleted)
 	player:SetAttribute("DailyStreak", data.DailyStreak)
 	player:SetAttribute("LastDailyClaimTime", data.LastDailyClaimTime)

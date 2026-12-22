@@ -916,10 +916,13 @@ EggPrompt.OnClientEvent:Connect(function(open: boolean, eggId: any, padPos: any)
 
 	activeEggId = eggId
 	activeEggPadPos = typeof(padPos) == "Vector3" and padPos or nil
-	eggTitleLbl.Text = egg.Name:upper()
+	local wDef = Config.GetWorld(egg.WorldId or 1)
+	local tierTag = egg.TierLabel and ("[" .. egg.TierLabel:upper() .. "] ") or ""
+	eggTitleLbl.Text = tierTag .. egg.Name:upper()
 	eggStroke.Color = egg.AccentColor
-	hatchBtn.Text = "HATCH  (" .. formatCash(egg.Price) .. ")"
-	eggStatusLbl.Text = "Walk away anytime to close."
+	local priceStr = formatCash(egg.Price):gsub("^%$", "")
+	hatchBtn.Text = string.format("HATCH  (%s %s %s)", wDef.CurrencyIcon, priceStr, wDef.CurrencyName)
+	eggStatusLbl.Text = string.format("Island %d Hatchery • Walk away anytime to close.", wDef.Id)
 	eggStatusLbl.TextColor3 = COLOR_MUTED
 
 	for _, c in eggOddsList:GetChildren() do
@@ -944,10 +947,12 @@ EggPrompt.OnClientEvent:Connect(function(open: boolean, eggId: any, padPos: any)
 			local nLbl = Instance.new("TextLabel")
 			nLbl.BackgroundTransparency = 1
 			nLbl.Position = UDim2.fromOffset(12, 0)
-			nLbl.Size = UDim2.new(0.55, 0, 1, 0)
+			nLbl.Size = UDim2.new(0.62, 0, 1, 0)
 			nLbl.Font = Enum.Font.FredokaOne
-			nLbl.Text = string.format("%s  (+$%d/s)", pet.Name, pet.CashPerSec)
-			nLbl.TextSize = 15
+			local sellPct = math.floor((pet.BaseSellBonus or 0) * 100 + 0.5)
+			local digPct = math.floor((pet.BaseDigBonus or 0) * 100 + 0.5)
+			nLbl.Text = string.format("%s (+%d/s • +%d%% Sell • +%d%% Dig)", pet.Name, pet.CashPerSec, sellPct, digPct)
+			nLbl.TextSize = 13
 			nLbl.TextXAlignment = Enum.TextXAlignment.Left
 			nLbl.TextColor3 = COLOR_TEXT
 			nLbl.ZIndex = 14

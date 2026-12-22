@@ -66,6 +66,16 @@ local function addTempCashBoost(player: Player, seconds: number)
 	player:SetAttribute("TempBoostEnd", base + seconds)
 end
 
+local function addTempLuckBoost(player: Player, seconds: number)
+	if seconds <= 0 then
+		return
+	end
+	local now = os.time()
+	local cur = player:GetAttribute("TempLuckBoostEnd")
+	local base = typeof(cur) == "number" and math.max(now, cur) or now
+	player:SetAttribute("TempLuckBoostEnd", base + seconds)
+end
+
 local function getDailyStatus(player: Player): (number, boolean, number)
 	local streakAttr = player:GetAttribute("DailyStreak")
 	local streak = typeof(streakAttr) == "number" and math.clamp(math.floor(streakAttr), 0, 7) or 0
@@ -136,7 +146,11 @@ ClaimDaily.OnServerEvent:Connect(function(player: Player)
 	end
 	if def.BoostSeconds > 0 then
 		addTempCashBoost(player, def.BoostSeconds)
-		table.insert(parts, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Cash")
+		table.insert(parts, tostring(math.floor(def.BoostSeconds / 60)) .. "m 2x Payout")
+	end
+	if (def :: any).LuckBoostSeconds and (def :: any).LuckBoostSeconds > 0 then
+		addTempLuckBoost(player, (def :: any).LuckBoostSeconds)
+		table.insert(parts, tostring(math.floor((def :: any).LuckBoostSeconds / 60)) .. "m 2x Luck")
 	end
 	if def.PetId then
 		local petHooks = ServerStorage:FindFirstChild("PetHooks")

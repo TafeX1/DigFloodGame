@@ -129,9 +129,13 @@ local function recalcPetBuffs(state: PlayerLandState)
 	for _, uid in state.PlacedUIDs do
 		local entry = findOwnedPet(state, uid)
 		if entry then
-			sellBonus += (entry.sellLvl or 0) * upg.SellBonusPerLevel
-			speedBonus += (entry.speedLvl or 0) * upg.SpeedBonusPerLevel
-			digBonus += (entry.digLvl or 0) * upg.DigBonusPerLevel
+			local def = Config.GetPet(entry.petId)
+			local baseSell = def and def.BaseSellBonus or 0
+			local baseSpd = def and def.BaseSpeedBonus or 0
+			local baseDig = def and def.BaseDigBonus or 0
+			sellBonus += baseSell + (entry.sellLvl or 0) * upg.SellBonusPerLevel
+			speedBonus += baseSpd + (entry.speedLvl or 0) * upg.SpeedBonusPerLevel
+			digBonus += baseDig + (entry.digLvl or 0) * upg.DigBonusPerLevel
 			table.insert(placedIds, entry.petId)
 		end
 	end

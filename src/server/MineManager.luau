@@ -578,13 +578,17 @@ local function buildWorld(def: Config.WorldDef): WorldState
 		table.insert(allShopPads, { Tab = b.Tab, Pad = pad, WorldId = def.Id })
 	end
 
-	-- Island-Specific Egg Pedestal on EVERY Island (and Hub Extras on Island 1)
-	local islandEgg = Config.GetEggForWorld(def.Id)
+	-- 3 Multi-Tier Egg Pedestals (Budget / Rare / Mythic) on EVERY Island's Hatchery Deck
+	local worldEggs = Config.GetEggsForWorld(def.Id)
 	local hatcheryFolder = Instance.new("Folder")
 	hatcheryFolder.Name = "PetHatchery"
 	hatcheryFolder.Parent = zone
-	makeBox("HatcheryDeck", origin, 80, SURFACE - 0.2, 6, 120, walkTop, 42, def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.05), Enum.Material.Concrete, hatcheryFolder)
-	eggZones[islandEgg.Id] = buildEggPedestal(islandEgg, origin + Vector3.new(98, SURFACE, 24), origin + Vector3.new(0, SURFACE, 24), hatcheryFolder)
+	makeBox("HatcheryDeck", origin, 80, SURFACE - 0.2, 2, 126, walkTop, 78, def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.05), Enum.Material.Concrete, hatcheryFolder)
+	local eggZs = { 16, 40, 64 }
+	for i, egg in worldEggs do
+		local ez = eggZs[i] or (16 + (i - 1) * 24)
+		eggZones[egg.Id] = buildEggPedestal(egg, origin + Vector3.new(102, SURFACE, ez), origin + Vector3.new(0, SURFACE, ez), hatcheryFolder)
+	end
 
 	-- Island 1 Hub Extras: Leaderboard, Rebirth Pedestal, 8 Player Land Plots
 	if def.Id == 1 then
