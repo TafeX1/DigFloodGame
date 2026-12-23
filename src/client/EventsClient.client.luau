@@ -88,15 +88,15 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "WorldEventsHUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
-gui.DisplayOrder = 15
+gui.DisplayOrder = 8
 gui.Parent = playerGui
 
--- 1) Leviathan Core Boss Bar (Top-Center below Timer & Alert)
+-- 1) Leviathan Core Boss Bar (Top-Center cleanly below Full-Backpack banner)
 local bossBar = Instance.new("Frame")
 bossBar.Name = "LeviathanBossBar"
 bossBar.AnchorPoint = Vector2.new(0.5, 0)
-bossBar.Position = UDim2.new(0.5, 0, 0, 118)
-bossBar.Size = UDim2.fromOffset(390, 52)
+bossBar.Position = UDim2.new(0.5, 0, 0, 154)
+bossBar.Size = UDim2.fromOffset(390, 50)
 bossBar.BackgroundColor3 = BG_DARK
 bossBar.BackgroundTransparency = 0.08
 bossBar.BorderSizePixel = 0
@@ -131,11 +131,12 @@ bossFill.BorderSizePixel = 0
 bossFill.Parent = bossTrack
 addCorner(bossFill, 6)
 
--- 2) Compact Live Server Flood Race Mini-Leaderboard (Left Side below Backpack)
+-- 2) Compact Live Server Flood Race Mini-Leaderboard (Right Side cleanly below Relics button)
 local raceCard = Instance.new("Frame")
 raceCard.Name = "FloodRaceCard"
-raceCard.Position = UDim2.new(0, 14, 0, 198)
-raceCard.Size = UDim2.fromOffset(224, 126)
+raceCard.AnchorPoint = Vector2.new(1, 0)
+raceCard.Position = UDim2.new(1, -16, 0, 260)
+raceCard.Size = UDim2.fromOffset(224, 122)
 raceCard.BackgroundColor3 = BG_DARK
 raceCard.BackgroundTransparency = 0.1
 raceCard.BorderSizePixel = 0

@@ -65,7 +65,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "Phase10HUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
-gui.DisplayOrder = 17
+gui.DisplayOrder = 12
 gui.Parent = playerGui
 
 ----------------------------------------------------------------------
@@ -74,7 +74,7 @@ gui.Parent = playerGui
 local museumBtn = Instance.new("TextButton")
 museumBtn.Name = "ArtifactsBtn"
 museumBtn.AnchorPoint = Vector2.new(1, 0)
-museumBtn.Position = UDim2.new(1, -14, 0, 272)
+museumBtn.Position = UDim2.new(1, -16, 0, 214)
 museumBtn.Size = UDim2.fromOffset(104, 34)
 museumBtn.BackgroundColor3 = BG_DARK
 museumBtn.BackgroundTransparency = 0.08
@@ -290,11 +290,11 @@ end)
 player:GetAttributeChangedSignal("UnlockedArtifacts"):Connect(refreshMuseum)
 refreshMuseum()
 
--- Relic Discovery Toast Banner
+-- Relic Discovery Toast Banner (bottom-right corner — never overlaps top banners or modals)
 local relicToast = Instance.new("Frame")
-relicToast.AnchorPoint = Vector2.new(0.5, 0)
-relicToast.Position = UDim2.new(0.5, 0, 0, 210)
-relicToast.Size = UDim2.fromOffset(360, 56)
+relicToast.AnchorPoint = Vector2.new(1, 1)
+relicToast.Position = UDim2.new(1, -16, 1, -18)
+relicToast.Size = UDim2.fromOffset(330, 52)
 relicToast.BackgroundColor3 = BG_DARK
 relicToast.BorderSizePixel = 0
 relicToast.Visible = false
@@ -363,8 +363,8 @@ end)
 
 local rescuePromptBtn = Instance.new("TextButton")
 rescuePromptBtn.Name = "RescueHeroBtn"
-rescuePromptBtn.AnchorPoint = Vector2.new(0.5, 0)
-rescuePromptBtn.Position = UDim2.new(0.5, 0, 0, 274)
+rescuePromptBtn.AnchorPoint = Vector2.new(0.5, 1)
+rescuePromptBtn.Position = UDim2.new(0.5, 0, 1, -196)
 rescuePromptBtn.Size = UDim2.fromOffset(310, 42)
 rescuePromptBtn.BackgroundColor3 = COLOR_GREEN
 rescuePromptBtn.BorderSizePixel = 0
@@ -451,10 +451,12 @@ local function applyLowVFXState()
 end
 
 player:GetAttributeChangedSignal("LowVFX"):Connect(applyLowVFXState)
+player:GetAttributeChangedSignal("DataLoaded"):Connect(applyLowVFXState)
 player.CharacterAdded:Connect(function()
 	task.wait(0.6)
 	applyLowVFXState()
 end)
+task.defer(applyLowVFXState)
 
 RunService.RenderStepped:Connect(function()
 	local phase = ReplicatedStorage:GetAttribute("FloodPhase")

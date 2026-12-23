@@ -151,8 +151,16 @@ ActivateOvercharge.OnServerEvent:Connect(function(player: Player, mode: any)
 	end
 
 	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then
+	if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+	local targetMult = mode == "Diamond3x" and 3.0 or 2.0
+	local curEnd = player:GetAttribute("OverchargeEnd")
+	local curMult = player:GetAttribute("OverchargeMult")
+	if typeof(curEnd) == "number" and curEnd > os.time() and typeof(curMult) == "number" and curMult >= targetMult then
+		OverchargeFeedback:FireClient(player, false, string.format("You already have %gx Overcharge active!", curMult))
 		return
 	end
 	local nearWorld: number? = nil
@@ -200,11 +208,17 @@ end)
 -- 2. Collapsed Mine Shaft (Breakable Rubble + Cooldown Secret Crystal)
 ----------------------------------------------------------------------
 local shaftHarvestCooldown: { [Player]: { [number]: number } } = {}
+local lastShaftHit: { [Player]: number } = {}
 
 ShaftHitHookEvent.Event:Connect(function(player: Player, part: BasePart, dmg: number)
-	if not part.Parent then
+	if not player or not player.Parent or typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent or typeof(dmg) ~= "number" then
 		return
 	end
+	local nowHit = os.clock()
+	if nowHit - (lastShaftHit[player] or 0) < 0.15 then
+		return
+	end
+	lastShaftHit[player] = nowHit
 	local widAttr = part:GetAttribute("WorldId")
 	local wid = typeof(widAttr) == "number" and math.floor(widAttr) or 1
 
@@ -325,6 +339,7 @@ Players.PlayerRemoving:Connect(function(p)
 	standingOnAltar[p] = nil
 	lastAltarAction[p] = nil
 	shaftHarvestCooldown[p] = nil
+	lastShaftHit[p] = nil
 	feverState[p] = nil
 end)
 

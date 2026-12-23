@@ -171,7 +171,7 @@ refreshFriendPill()
 ----------------------------------------------------------------------
 local announceFrame = Instance.new("Frame")
 announceFrame.AnchorPoint = Vector2.new(0.5, 0)
-announceFrame.Position = UDim2.new(0.5, 0, 0, 128)
+announceFrame.Position = UDim2.new(0.5, 0, 0, 212)
 announceFrame.Size = UDim2.fromOffset(460, 56)
 announceFrame.BackgroundColor3 = BG_DARK
 announceFrame.BackgroundTransparency = 0.04

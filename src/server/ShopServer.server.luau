@@ -465,6 +465,10 @@ BuyDiamondItem.OnServerEvent:Connect(function(player: Player, itemId: any)
 		if diamonds then
 			diamonds.Value = math.max(0, math.floor(diamonds.Value - item.DiamondCost))
 		end
+		local saveNow = ServerStorage:FindFirstChild("SavePlayerNow")
+		if saveNow and saveNow:IsA("BindableEvent") then
+			saveNow:Fire(player)
+		end
 		ShopFeedback:FireClient(player, true, "Unlocked +1 Pet Equip Slot!")
 		return
 	end
@@ -494,6 +498,10 @@ BuyDiamondItem.OnServerEvent:Connect(function(player: Player, itemId: any)
 		player:SetAttribute("PetTraitSell", pick.Sell)
 		player:SetAttribute("PetTraitSpeed", pick.Speed)
 		player:SetAttribute("PetTraitDig", pick.Dig)
+		local saveNow = ServerStorage:FindFirstChild("SavePlayerNow")
+		if saveNow and saveNow:IsA("BindableEvent") then
+			saveNow:Fire(player)
+		end
 		ShopFeedback:FireClient(player, true, "Unlocked Pet Trait: " .. pick.Name .. " (" .. pick.Desc .. ")!")
 	end
 end)

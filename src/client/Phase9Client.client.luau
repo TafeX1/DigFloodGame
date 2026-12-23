@@ -104,7 +104,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "Phase9HUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
-gui.DisplayOrder = 16
+gui.DisplayOrder = 11
 gui.Parent = playerGui
 
 ----------------------------------------------------------------------
@@ -225,11 +225,11 @@ btn3x.MouseButton1Click:Connect(function()
 	ActivateOvercharge:FireServer("Diamond3x")
 end)
 
--- Active Overcharge Status Pill (top-center-right)
+-- Active Overcharge Status Pill (bottom-left cleanly above Cash/Backpack panel — never crowds top banners!)
 local ocPill = Instance.new("Frame")
-ocPill.AnchorPoint = Vector2.new(0.5, 0)
-ocPill.Position = UDim2.new(0.5, 0, 0, 174)
-ocPill.Size = UDim2.fromOffset(250, 28)
+ocPill.AnchorPoint = Vector2.new(0, 1)
+ocPill.Position = UDim2.new(0, 16, 1, -148)
+ocPill.Size = UDim2.fromOffset(240, 28)
 ocPill.BackgroundColor3 = Color3.fromRGB(48, 18, 52)
 ocPill.BorderSizePixel = 0
 ocPill.Visible = false

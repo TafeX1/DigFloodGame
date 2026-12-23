@@ -249,10 +249,21 @@ RescuePlayer.OnServerEvent:Connect(function(rescuer: Player, targetUserId: any)
 	end
 
 	local rChar = rescuer.Character
+	local rHum = rChar and rChar:FindFirstChildOfClass("Humanoid")
 	local rRoot = rChar and rChar:FindFirstChild("HumanoidRootPart")
 	local vChar = victim.Character
+	local vHum = vChar and vChar:FindFirstChildOfClass("Humanoid")
 	local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart")
+	if not rHum or rHum.Health <= 0 or not vHum or vHum.Health <= 0 then
+		return
+	end
 	if not rRoot or not rRoot:IsA("BasePart") or not vRoot or not vRoot:IsA("BasePart") then
+		return
+	end
+	-- Verify victim is still trapped below the surface
+	if vRoot.Position.Y >= SURFACE - 4 then
+		activeDistress[victim.UserId] = nil
+		broadcastDistressList()
 		return
 	end
 	-- Rescuer must be on Safe Zone surface or within rescue range
@@ -284,6 +295,13 @@ Players.PlayerRemoving:Connect(function(p)
 	activeDistress[p.UserId] = nil
 	lastDistressSent[p] = nil
 	lastRescueGiven[p] = nil
+	local uidStr = tostring(p.UserId)
+	for k in pairRescueCooldown do
+		if string.find(k, uidStr, 1, true) then
+			pairRescueCooldown[k] = nil
+		end
+	end
+	broadcastDistressList()
 end)
 
 ----------------------------------------------------------------------
@@ -351,7 +369,8 @@ local function runDropParty(reason: string)
 			end
 			local char = hit:FindFirstAncestorOfClass("Model")
 			local p = char and Players:GetPlayerFromCharacter(char)
-			if not p then
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not p or not p.Parent or not hum or hum.Health <= 0 then
 				return
 			end
 			claimed = true

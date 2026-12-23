@@ -762,6 +762,10 @@ FusePets.OnServerEvent:Connect(function(player: Player, targetPetId: any, target
 	rebuildPlotPets(state)
 
 	local tierLabel = Config.PetFusion.TierLabels[nextTier] or "Fused"
+	local saveNow = ServerStorage:FindFirstChild("SavePlayerNow")
+	if saveNow and saveNow:IsA("BindableEvent") then
+		saveNow:Fire(player)
+	end
 	syncClient(state, string.format("✨ Fused 3x %s into %s %s!", def.Name, tierLabel, def.Name))
 end)
 

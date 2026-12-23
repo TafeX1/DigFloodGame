@@ -349,6 +349,9 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	player:SetAttribute("OwnedBackpackLevel", 0)
 	player:SetAttribute("EquippedBackpackLevel", 0)
 	player:SetAttribute("BackpackLevel", 0)
+	player:SetAttribute("OverchargeEnd", 0)
+	player:SetAttribute("OverchargeMult", 1)
+	player:SetAttribute("FeverOverdriveEnd", 0)
 	rebirths.Value += 1
 	local curTokens = player:GetAttribute("RebirthTokens")
 	local nextTokens = (typeof(curTokens) == "number" and math.floor(curTokens) or 0) + Config.Rebirth.TokensPerRebirth
