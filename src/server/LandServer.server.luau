@@ -784,6 +784,20 @@ end
 		syncClient(st1, "Trade complete!")
 		syncClient(st2, "Trade complete!")
 		return true, "Trade complete!"
+	elseif op == "AddSlot" then
+		local p = a :: Player
+		local st = playerStates[p]
+		if not st then
+			return false, "Land data not ready."
+		end
+		if getEffectiveLandSlots(st) >= Config.PetSystem.MaxLandSlots then
+			return false, "Pet equip slots already maxed (" .. tostring(Config.PetSystem.MaxLandSlots) .. "/" .. tostring(Config.PetSystem.MaxLandSlots) .. ")!"
+		end
+		st.LandSlots = math.min(Config.PetSystem.MaxLandSlots, st.LandSlots + 1)
+		savePetAttributes(p, st)
+		updatePlotSigns(st)
+		syncClient(st, "Unlocked +1 Pet Equip Slot!")
+		return true, "Unlocked!"
 	end
 	return nil
 end

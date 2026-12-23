@@ -25,6 +25,7 @@ local remotes = ReplicatedStorage:WaitForChild(Config.Remotes.FolderName)
 local BuyItem = remotes:WaitForChild(Config.Remotes.BuyItem) :: RemoteEvent
 local EquipTier = remotes:WaitForChild(Config.Remotes.EquipTier) :: RemoteEvent
 local BuyBoost = remotes:WaitForChild(Config.Remotes.BuyBoost) :: RemoteEvent
+local BuyDiamondItem = remotes:WaitForChild(Config.Remotes.BuyDiamondItem) :: RemoteEvent
 local SkinAction = remotes:WaitForChild(Config.Remotes.SkinAction) :: RemoteEvent
 local ShopFeedback = remotes:WaitForChild(Config.Remotes.ShopFeedback) :: RemoteEvent
 local ShopPrompt = remotes:WaitForChild(Config.Remotes.ShopPrompt) :: RemoteEvent
@@ -809,7 +810,7 @@ local function makeItemRowFrame(parent: Instance, order: number, badgeText: stri
 		TweenService:Create(btnScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end)
 
-	return rowStroke, btn
+	return rowStroke, btn, row
 end
 
 local function addSectionHeader(parent: Instance, order: number, text: string, color: Color3)
@@ -866,6 +867,17 @@ local TAB_META = {
 	{ Key = "Upgrades", Label = "Upgrades", Accent = COLOR_PURPLE },
 	{ Key = "Skins", Label = "Skins", Accent = COLOR_PINK },
 	{ Key = "Boosts", Label = "Boosts", Accent = COLOR_GOLD },
+	{ Key = "Diamonds", Label = "💎 Diamonds", Accent = Color3.fromRGB(95, 225, 255) },
+}
+
+local ShopState = {
+	FilterWorldId = 1,
+	ShowAllIslands = false,
+	CurrentDiamonds = 0,
+	AllDiamondRows = {} :: { any },
+	ShovelFilterBtn = nil :: TextButton?,
+	BackpackFilterBtn = nil :: TextButton?,
+	ActiveTraitHeader = nil :: TextLabel?,
 }
 
 local activeTab = "Shovels"
@@ -878,12 +890,12 @@ for _, meta in TAB_META do
 	tabAccents[meta.Key] = meta.Accent
 
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1 / 6, -4, 1, 0)
+	btn.Size = UDim2.new(1 / #TAB_META, -4, 1, 0)
 	btn.BackgroundColor3 = BG_CARD
 	btn.BorderSizePixel = 0
 	btn.Font = Enum.Font.FredokaOne
 	btn.Text = meta.Label
-	btn.TextSize = 13
+	btn.TextSize = 12
 	btn.TextColor3 = COLOR_MUTED
 	btn.ZIndex = 13
 	btn.Parent = tabBar
@@ -1177,12 +1189,47 @@ end)
 
 local currentCash = 0
 
-local function getAttrLevel(attr: string, maxVal: number): number
+local function getAttrLevel(attr: string, maxVal: number, minVal: number?): number
+	local lo = minVal or 1
 	local lvl = player:GetAttribute(attr)
 	if typeof(lvl) ~= "number" then
-		return 1
+		return lo
 	end
-	return math.clamp(math.floor(lvl), 1, maxVal)
+	return math.clamp(math.floor(lvl), lo, maxVal)
+end
+
+local function hasWorldUnlockedClient(worldId: number): boolean
+	if worldId <= 1 then
+		return true
+	end
+	local raw = player:GetAttribute("UnlockedWorlds")
+	if typeof(raw) ~= "string" then
+		return false
+	end
+	for token in string.gmatch(raw, "[^,]+") do
+		if tonumber(token) == worldId then
+			return true
+		end
+	end
+	return false
+end
+
+local function getClientIslandBal(worldId: number): number
+	local attr = Config.GetCurrencyAttr(worldId)
+	local v = player:GetAttribute(attr)
+	if typeof(v) == "number" then
+		return math.max(0, math.floor(v))
+	end
+	return worldId == 1 and currentCash or 0
+end
+
+local function getClientDiscountedPrice(basePrice: number): number
+	if basePrice <= 0 then
+		return 0
+	end
+	local dAttr = player:GetAttribute("Perk_UpgradeDiscount")
+	local dLvl = typeof(dAttr) == "number" and math.clamp(math.floor(dAttr), 0, 5) or 0
+	return math.max(1, math.round(basePrice * (1 - dLvl * 0.08)))
 end
 
 local function showPreviewForTab(tabName: string, index: number)
@@ -1190,34 +1237,49 @@ local function showPreviewForTab(tabName: string, index: number)
 		local idx = math.clamp(index, 1, #Config.Shovels)
 		previewBrowseIndex = idx
 		local s = Config.Shovels[idx]
-		local eq = getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+		local eq = getAttrLevel("EquippedShovelLevel", #Config.Shovels, 1)
 		local eqShovel = Config.GetShovel(eq)
 		local dmgDelta = s.Damage - eqShovel.Damage
 		local deltaTag = if dmgDelta > 0 then string.format(" (+%d ▲)", dmgDelta) elseif dmgDelta < 0 then string.format(" (%d ▼)", dmgDelta) else ""
+		local curSpd = eqShovel.SpeedMult or 1.0
+		local nextSpd = s.SpeedMult or 1.0
 		local layer = Config.Layers[s.UnlocksLayer]
 		local unlocks = s.UnlocksLayer >= #Config.Layers and "All 10 Layers" or (layer and layer.Name or "All")
 		local wDef = Config.GetWorld(s.WorldId)
-		previewNameLbl.Text = string.format("[W%d] %s", s.WorldId, s.Name)
-		previewStatsLbl.Text = string.format("DMG: %d%s  •  Unlocks: %s\nPrice: %s", s.Damage, deltaTag, unlocks, s.Price == 0 and "FREE" or (formatCash(s.Price):gsub("^%$", "") .. " " .. wDef.CurrencyIcon))
+		local finalPrice = getClientDiscountedPrice(s.Price)
+		local priceStr = s.Price == 0 and "FREE" or (formatCash(finalPrice):gsub("^%$", "") .. " " .. wDef.CurrencyIcon)
+		previewNameLbl.Text = string.format("[W%d T%d] %s", s.WorldId, s.SubTier, s.Name)
+		previewStatsLbl.Text = string.format(
+			"DMG: %d → %d%s  •  Speed: %.2fx → %.2fx\nUnlocks: %s  •  Cost: %s",
+			eqShovel.Damage,
+			s.Damage,
+			deltaTag,
+			curSpd,
+			nextSpd,
+			unlocks,
+			priceStr
+		)
 		previewStroke.Color = s.Color
-		buildShovelPreview(s.Level, s.Color, s.Color:Lerp(Color3.new(1, 1, 1), 0.35), s.Level >= 4 and Enum.Material.Neon or Enum.Material.Metal, s.Level >= 4)
+		buildShovelPreview(s.SubTier, s.Color, s.Color:Lerp(Color3.new(1, 1, 1), 0.35), s.SubTier >= 4 and Enum.Material.Neon or Enum.Material.Metal, s.SubTier >= 4)
 
-		local owned = getAttrLevel("OwnedShovelLevel", #Config.Shovels)
+		local owned = getAttrLevel("OwnedShovelLevel", #Config.Shovels, 1)
+		local canBuyNext = (idx == owned + 1) or (s.SubTier == 1 and idx > owned and hasWorldUnlockedClient(s.WorldId))
 		if idx == eq then
 			previewActionBtn.Text = "EQUIPPED"
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
 		elseif idx <= owned then
 			previewActionBtn.Text = "EQUIP"
 			previewActionBtn.BackgroundColor3 = COLOR_CYAN
-		elseif idx == owned + 1 then
-			previewActionBtn.Text = "BUY " .. formatCash(s.Price)
-			previewActionBtn.BackgroundColor3 = currentCash >= s.Price and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+		elseif canBuyNext then
+			local canAfford = hasWorldUnlockedClient(s.WorldId) and getClientIslandBal(s.WorldId) >= finalPrice
+			previewActionBtn.Text = "BUY NEXT • " .. priceStr
+			previewActionBtn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
 		else
-			previewActionBtn.Text = "LOCKED (Buy Prev)"
+			previewActionBtn.Text = hasWorldUnlockedClient(s.WorldId) and "LOCKED (Buy Prev)" or ("UNLOCK W" .. tostring(s.WorldId))
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
 		end
 		previewActionCallback = function()
-			if idx <= getAttrLevel("OwnedShovelLevel", #Config.Shovels) then
+			if idx <= getAttrLevel("OwnedShovelLevel", #Config.Shovels, 1) then
 				EquipTier:FireServer("Shovel", idx)
 			else
 				BuyItem:FireServer("Shovel", idx)
@@ -1227,32 +1289,36 @@ local function showPreviewForTab(tabName: string, index: number)
 		local idx = math.clamp(index, 1, #Config.Backpacks)
 		previewBrowseIndex = idx
 		local bp = Config.Backpacks[idx]
-		local eq = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
+		local eq = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks, 0)
 		local eqPack = Config.GetBackpack(eq)
 		local capDelta = bp.Capacity - eqPack.Capacity
 		local capTag = if capDelta > 0 then string.format(" (+%d ▲)", capDelta) elseif capDelta < 0 then string.format(" (%d ▼)", capDelta) else ""
 		local wDef = Config.GetWorld(bp.WorldId)
-		previewNameLbl.Text = string.format("[W%d] %s", bp.WorldId, bp.Name)
-		previewStatsLbl.Text = string.format("Capacity: %d%s Space\nPrice: %s", bp.Capacity, capTag, bp.Price == 0 and "FREE" or (formatCash(bp.Price):gsub("^%$", "") .. " " .. wDef.CurrencyIcon))
+		local finalPrice = getClientDiscountedPrice(bp.Price)
+		local priceStr = formatCash(finalPrice):gsub("^%$", "") .. " " .. wDef.CurrencyIcon
+		previewNameLbl.Text = string.format("[W%d T%d] %s", bp.WorldId, bp.SubTier, bp.Name)
+		previewStatsLbl.Text = string.format("Capacity: %d → %d%s\nCost: %s (%s)", eqPack.Capacity, bp.Capacity, capTag, priceStr, wDef.CurrencyName)
 		previewStroke.Color = bp.Color
 		buildBackpackPreview(bp.Color, bp.Level)
 
-		local owned = getAttrLevel("OwnedBackpackLevel", #Config.Backpacks)
+		local owned = getAttrLevel("OwnedBackpackLevel", #Config.Backpacks, 0)
+		local canBuyNext = (idx == owned + 1) or (bp.SubTier == 1 and idx > owned and hasWorldUnlockedClient(bp.WorldId))
 		if idx == eq then
 			previewActionBtn.Text = "EQUIPPED"
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
 		elseif idx <= owned then
 			previewActionBtn.Text = "EQUIP"
 			previewActionBtn.BackgroundColor3 = COLOR_CYAN
-		elseif idx == owned + 1 then
-			previewActionBtn.Text = "BUY " .. formatCash(bp.Price)
-			previewActionBtn.BackgroundColor3 = currentCash >= bp.Price and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+		elseif canBuyNext then
+			local canAfford = hasWorldUnlockedClient(bp.WorldId) and getClientIslandBal(bp.WorldId) >= finalPrice
+			previewActionBtn.Text = "BUY NEXT • " .. priceStr
+			previewActionBtn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
 		else
-			previewActionBtn.Text = "LOCKED (Buy Prev)"
+			previewActionBtn.Text = hasWorldUnlockedClient(bp.WorldId) and "LOCKED (Buy Prev)" or ("UNLOCK W" .. tostring(bp.WorldId))
 			previewActionBtn.BackgroundColor3 = Color3.fromRGB(65, 70, 85)
 		end
 		previewActionCallback = function()
-			if idx <= getAttrLevel("OwnedBackpackLevel", #Config.Backpacks) then
+			if idx <= getAttrLevel("OwnedBackpackLevel", #Config.Backpacks, 0) then
 				EquipTier:FireServer("Backpack", idx)
 			else
 				BuyItem:FireServer("Backpack", idx)
@@ -1393,9 +1459,19 @@ type ShopRowUI = {
 	EquipAttr: string?,
 	Switchable: boolean,
 	Level: number,
+	WorldId: number?,
+	SubTier: number?,
+	MinVal: number?,
 	Price: number,
 	MaxLevel: number,
 	Capacity: number?,
+	RowFrame: Frame,
+	Stroke: UIStroke,
+	Button: TextButton,
+}
+
+type DiamondRowUI = {
+	Def: Config.DiamondItemDef,
 	Stroke: UIStroke,
 	Button: TextButton,
 }
@@ -1435,9 +1511,13 @@ local function addTierRow(
 	price: number,
 	color: Color3,
 	highlight: boolean,
-	capacity: number?
+	capacity: number?,
+	worldId: number?,
+	subTier: number?,
+	minVal: number?
 )
-	local stroke, btn = makeItemRowFrame(parent, order, "T" .. tostring(level), name, subtitle, color, highlight)
+	local badgeTxt = subTier and ("T" .. tostring(subTier)) or ("T" .. tostring(level))
+	local stroke, btn, rowFrame = makeItemRowFrame(parent, order, badgeTxt, name, subtitle, color, highlight)
 	btn.MouseEnter:Connect(function()
 		if category == "Shovel" then
 			showPreviewForTab("Shovels", level)
@@ -1448,7 +1528,7 @@ local function addTierRow(
 		end
 	end)
 	btn.MouseButton1Click:Connect(function()
-		local owned = getAttrLevel(ownedAttr, maxLevel)
+		local owned = getAttrLevel(ownedAttr, maxLevel, minVal)
 		if switchable and level <= owned then
 			-- Client-side Backpack Downgrade Guard
 			if category == "Backpack" and capacity then
@@ -1472,24 +1552,87 @@ local function addTierRow(
 		EquipAttr = equipAttr,
 		Switchable = switchable,
 		Level = level,
+		WorldId = worldId,
+		SubTier = subTier,
+		MinVal = minVal,
 		Price = price,
 		MaxLevel = maxLevel,
 		Capacity = capacity,
+		RowFrame = rowFrame,
 		Stroke = stroke,
 		Button = btn,
 	})
 end
 
--- Populate 12 Shovels (Switchable)
+-- Island Filter Toggle Banners at top of Shovels & Backpacks pages
+do
+	local function makeIslandFilterBar(parent: Instance): TextButton
+		local bar = Instance.new("TextButton")
+		bar.LayoutOrder = -10
+		bar.Size = UDim2.new(1, -4, 0, 28)
+		bar.BackgroundColor3 = Color3.fromRGB(32, 42, 62)
+		bar.BorderSizePixel = 0
+		bar.Font = Enum.Font.FredokaOne
+		bar.Text = "Showing Island 1 Gear  •  Click to Show All Unlocked"
+		bar.TextSize = 13
+		bar.TextColor3 = COLOR_CYAN
+		bar.ZIndex = 13
+		bar.Parent = parent
+		addCorner(bar, 8)
+		addStroke(bar, COLOR_CYAN, 1.2, 0.4)
+		return bar
+	end
+	ShopState.ShovelFilterBtn = makeIslandFilterBar(tabPages.Shovels)
+	ShopState.BackpackFilterBtn = makeIslandFilterBar(tabPages.Backpacks)
+end
+
+-- Populate 50 Shovels (5 per Island x 10 Islands, Switchable)
 for _, s in Config.Shovels do
 	local layer = Config.Layers[s.UnlocksLayer]
 	local unlocks = s.UnlocksLayer >= #Config.Layers and "All 10 Layers" or (layer and layer.Name or "All")
-	addTierRow(tabPages.Shovels, s.Level, "Shovel", "OwnedShovelLevel", "EquippedShovelLevel", true, s.Level, #Config.Shovels, s.Name, string.format("DMG: %d  •  Unlocks: %s", s.Damage, unlocks), s.Price, s.Color, s.Level >= 4, nil)
+	addTierRow(
+		tabPages.Shovels,
+		s.Level,
+		"Shovel",
+		"OwnedShovelLevel",
+		"EquippedShovelLevel",
+		true,
+		s.Level,
+		#Config.Shovels,
+		string.format("[W%d] %s", s.WorldId, s.Name),
+		string.format("DMG: %d  •  Speed: %.2fx  •  Unlocks: %s", s.Damage, s.SpeedMult or 1.0, unlocks),
+		s.Price,
+		s.Color,
+		s.SubTier >= 4,
+		nil,
+		s.WorldId,
+		s.SubTier,
+		1
+	)
 end
 
--- Populate 10 Backpacks (Switchable with Downgrade Guard)
+-- Populate 30 Backpacks (3 per Island x 10 Islands, Switchable with Downgrade Guard; Starter = 100 Cap)
 for _, bp in Config.Backpacks do
-	addTierRow(tabPages.Backpacks, bp.Level, "Backpack", "OwnedBackpackLevel", "EquippedBackpackLevel", true, bp.Level, #Config.Backpacks, bp.Name, string.format("Capacity: %d Blocks", bp.Capacity), bp.Price, bp.Color, bp.Level >= 5, bp.Capacity)
+	local prevCap = if bp.Level == 1 then Config.StarterBackpack.Capacity else Config.Backpacks[bp.Level - 1].Capacity
+	addTierRow(
+		tabPages.Backpacks,
+		bp.Level,
+		"Backpack",
+		"OwnedBackpackLevel",
+		"EquippedBackpackLevel",
+		true,
+		bp.Level,
+		#Config.Backpacks,
+		string.format("[W%d] %s", bp.WorldId, bp.Name),
+		string.format("Capacity: %d → %d Space (+%d)", prevCap, bp.Capacity, bp.Capacity - prevCap),
+		bp.Price,
+		bp.Color,
+		bp.SubTier >= 3,
+		bp.Capacity,
+		bp.WorldId,
+		bp.SubTier,
+		0
+	)
 end
 
 -- Populate 8 Jetpacks
@@ -1554,6 +1697,54 @@ for i, b in Config.BoostItems do
 		BuyBoost:FireServer(b.Id)
 	end)
 	table.insert(allBoostRows, { Def = b, Stroke = stroke, Button = btn })
+end
+
+-- Populate Dedicated Diamonds Utility Shop Tab
+do
+	local diamondInfoCard = Instance.new("Frame")
+	diamondInfoCard.LayoutOrder = 1
+	diamondInfoCard.Size = UDim2.new(1, -4, 0, 62)
+	diamondInfoCard.BackgroundColor3 = Color3.fromRGB(22, 34, 54)
+	diamondInfoCard.BorderSizePixel = 0
+	diamondInfoCard.ZIndex = 13
+	diamondInfoCard.Parent = tabPages.Diamonds
+	addCorner(diamondInfoCard, 12)
+	addStroke(diamondInfoCard, Color3.fromRGB(95, 225, 255), 1.6, 0.25)
+
+	local diamondInfoLbl = Instance.new("TextLabel")
+	diamondInfoLbl.BackgroundTransparency = 1
+	diamondInfoLbl.Position = UDim2.fromOffset(14, 6)
+	diamondInfoLbl.Size = UDim2.new(1, -28, 1, -12)
+	diamondInfoLbl.Font = Enum.Font.GothamBold
+	diamondInfoLbl.Text = "💎 DIAMONDS SHOP  —  Earn Diamonds from Speed Races, Buried Treasure Chests, Quests & Daily Gifts!\nSpend Diamonds on 2x Boosts, 100% Flood Shields, +1 Pet Slots & Pet Trait Rerolls."
+	diamondInfoLbl.TextWrapped = true
+	diamondInfoLbl.TextSize = 12
+	diamondInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+	diamondInfoLbl.TextColor3 = Color3.fromRGB(200, 240, 255)
+	diamondInfoLbl.ZIndex = 14
+	diamondInfoLbl.Parent = diamondInfoCard
+
+	local activeTraitHeader = Instance.new("TextLabel")
+	activeTraitHeader.LayoutOrder = 2
+	activeTraitHeader.Size = UDim2.new(1, -4, 0, 22)
+	activeTraitHeader.BackgroundTransparency = 1
+	activeTraitHeader.Font = Enum.Font.GothamBold
+	activeTraitHeader.Text = "Active Pet Trait: None (Roll one below!)"
+	activeTraitHeader.TextSize = 12
+	activeTraitHeader.TextXAlignment = Enum.TextXAlignment.Left
+	activeTraitHeader.TextColor3 = COLOR_GOLD
+	activeTraitHeader.ZIndex = 13
+	activeTraitHeader.Parent = tabPages.Diamonds
+	ShopState.ActiveTraitHeader = activeTraitHeader
+
+	for i, dItem in Config.DiamondShop do
+		local stroke, btn = makeItemRowFrame(tabPages.Diamonds, 10 + i, dItem.Icon, dItem.Name, dItem.Description, dItem.Color, true)
+		local itemId = dItem.Id
+		btn.MouseButton1Click:Connect(function()
+			BuyDiamondItem:FireServer(itemId)
+		end)
+		table.insert(ShopState.AllDiamondRows, { Def = dItem, Stroke = stroke, Button = btn })
+	end
 end
 
 ----------------------------------------------------------------------
@@ -1861,21 +2052,7 @@ local function ownsSkinClient(attr: string, skinId: string): boolean
 	return false
 end
 
-local function hasWorldUnlockedClient(worldId: number): boolean
-	if worldId == 1 then
-		return true
-	end
-	local raw = player:GetAttribute("UnlockedWorlds")
-	if typeof(raw) ~= "string" then
-		return false
-	end
-	for token in string.gmatch(raw, "[^,]+") do
-		if tonumber(token) == worldId then
-			return true
-		end
-	end
-	return false
-end
+-- Duplicate helpers removed (defined above showPreviewForTab to save local registers)
 
 local function formatSpace(n: number): string
 	local v = math.max(0, math.floor(n))
@@ -1889,7 +2066,7 @@ local function formatSpace(n: number): string
 end
 
 local function refreshBackpackDisplay(shouldPop: boolean)
-	local bpLevel = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
+	local bpLevel = getAttrLevel("EquippedBackpackLevel", #Config.Backpacks, 0)
 	local bpTier = Config.GetBackpack(bpLevel)
 	local itemsAttr = player:GetAttribute("BackpackItems")
 	local items = typeof(itemsAttr) == "number" and math.max(0, math.floor(itemsAttr)) or 0
@@ -1956,23 +2133,7 @@ local function refreshRebirthUI()
 	end
 end
 
-local function getClientDiscountedPrice(basePrice: number): number
-	if basePrice <= 0 then
-		return 0
-	end
-	local dAttr = player:GetAttribute("Perk_UpgradeDiscount")
-	local dLvl = typeof(dAttr) == "number" and math.clamp(math.floor(dAttr), 0, 5) or 0
-	return math.max(1, math.round(basePrice * (1 - dLvl * 0.08)))
-end
-
-local function getClientIslandBal(worldId: number): number
-	local attr = Config.GetCurrencyAttr(worldId)
-	local v = player:GetAttribute(attr)
-	if typeof(v) == "number" then
-		return math.max(0, math.floor(v))
-	end
-	return worldId == 1 and currentCash or 0
-end
+-- Discount & IslandBal helpers defined above showPreviewForTab
 
 local function refreshWorldsUI()
 	for _, wRow in worldRows do
@@ -2008,6 +2169,10 @@ local function selectTab(tabName: string, focusWorldId: number?)
 		tabName = "Shovels"
 	end
 	activeTab = tabName
+	if typeof(focusWorldId) == "number" then
+		ShopState.FilterWorldId = math.clamp(math.floor(focusWorldId), 1, #Config.Worlds)
+		ShopState.ShowAllIslands = false
+	end
 	shopModalStroke.Color = tabAccents[tabName] or COLOR_CYAN
 
 	local has3D = (tabName == "Shovels" or tabName == "Backpacks" or tabName == "Jetpacks" or tabName == "Skins")
@@ -2028,12 +2193,31 @@ local function selectTab(tabName: string, focusWorldId: number?)
 	end
 	if has3D then
 		local initIdx = 1
+		local fw = ShopState.FilterWorldId
 		if tabName == "Shovels" then
-			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp((focusWorldId - 1) * 2 + 1, 1, #Config.Shovels) else getAttrLevel("EquippedShovelLevel", #Config.Shovels)
+			local owned = getAttrLevel("OwnedShovelLevel", #Config.Shovels, 1)
+			local firstInW = (fw - 1) * 5 + 1
+			local lastInW = fw * 5
+			if owned < firstInW then
+				initIdx = firstInW
+			elseif owned < lastInW then
+				initIdx = owned + 1
+			else
+				initIdx = math.clamp(getAttrLevel("EquippedShovelLevel", #Config.Shovels, 1), firstInW, lastInW)
+			end
 		elseif tabName == "Backpacks" and typeof(Config.Backpacks) == "table" and #Config.Backpacks > 0 then
-			initIdx = if focusWorldId and focusWorldId > 1 then math.clamp(focusWorldId, 1, #Config.Backpacks) else getAttrLevel("EquippedBackpackLevel", #Config.Backpacks)
+			local owned = getAttrLevel("OwnedBackpackLevel", #Config.Backpacks, 0)
+			local firstInW = (fw - 1) * 3 + 1
+			local lastInW = fw * 3
+			if owned < firstInW then
+				initIdx = firstInW
+			elseif owned < lastInW then
+				initIdx = owned + 1
+			else
+				initIdx = math.clamp(getAttrLevel("EquippedBackpackLevel", #Config.Backpacks, 0), firstInW, lastInW)
+			end
 		elseif tabName == "Jetpacks" and typeof(Config.Jetpacks) == "table" and #Config.Jetpacks > 0 then
-			initIdx = getAttrLevel("JetpackLevel", #Config.Jetpacks)
+			initIdx = getAttrLevel("JetpackLevel", #Config.Jetpacks, 1)
 		end
 		showPreviewForTab(tabName, initIdx)
 	end
@@ -2046,12 +2230,36 @@ for key, btn in tabButtons do
 end
 
 local function refreshShopUI()
-	shopCashLbl.Text = formatCash(currentCash)
+	local filterWDef = Config.GetWorld(ShopState.FilterWorldId)
+	local filterText = if ShopState.ShowAllIslands
+		then string.format("Showing ALL Unlocked Islands  •  Click to Filter Island %d (%s)", ShopState.FilterWorldId, filterWDef.Name)
+		else string.format("Showing Island %d (%s) Gear  •  Click to Show All Unlocked", ShopState.FilterWorldId, filterWDef.Name)
+	if ShopState.ShovelFilterBtn then
+		ShopState.ShovelFilterBtn.Text = filterText
+	end
+	if ShopState.BackpackFilterBtn then
+		ShopState.BackpackFilterBtn.Text = filterText
+	end
 
 	for _, rowUI in allShopRows do
-		local ownedLevel = getAttrLevel(rowUI.OwnedAttr, rowUI.MaxLevel)
-		local equippedLevel = rowUI.EquipAttr and getAttrLevel(rowUI.EquipAttr, rowUI.MaxLevel) or ownedLevel
+		local minLv = rowUI.MinVal or 1
+		local ownedLevel = getAttrLevel(rowUI.OwnedAttr, rowUI.MaxLevel, minLv)
+		local equippedLevel = rowUI.EquipAttr and getAttrLevel(rowUI.EquipAttr, rowUI.MaxLevel, minLv) or ownedLevel
 		local btn = rowUI.Button
+
+		if (rowUI.Category == "Shovel" or rowUI.Category == "Backpack") and rowUI.WorldId then
+			if ShopState.ShowAllIslands then
+				rowUI.RowFrame.Visible = hasWorldUnlockedClient(rowUI.WorldId) or (rowUI.WorldId == ShopState.FilterWorldId)
+			else
+				rowUI.RowFrame.Visible = (rowUI.WorldId == ShopState.FilterWorldId)
+			end
+		end
+
+		local isFirstOfUnlocked = (rowUI.Category == "Shovel" or rowUI.Category == "Backpack")
+			and rowUI.SubTier == 1
+			and rowUI.WorldId ~= nil
+			and hasWorldUnlockedClient(rowUI.WorldId)
+			and rowUI.Level > ownedLevel
 
 		if rowUI.Level == equippedLevel then
 			btn.Text = "EQUIPPED"
@@ -2070,16 +2278,12 @@ local function refreshShopUI()
 				btn.TextColor3 = COLOR_MUTED
 				rowUI.Stroke.Color = STROKE_SUBTLE
 			end
-		elseif rowUI.Level == ownedLevel + 1 then
+		elseif rowUI.Level == ownedLevel + 1 or isFirstOfUnlocked then
 			local finalPrice = getClientDiscountedPrice(rowUI.Price)
-			local payW = 1
-			if rowUI.Category == "Shovel" then
-				payW = Config.GetShovel(rowUI.Level).WorldId
-			elseif rowUI.Category == "Backpack" then
-				payW = Config.GetBackpack(rowUI.Level).WorldId
-			end
+			local payW = rowUI.WorldId or 1
 			local payDef = Config.GetWorld(payW)
-			local canAfford = getClientIslandBal(payW) >= finalPrice
+			local unlockedW = hasWorldUnlockedClient(payW)
+			local canAfford = unlockedW and getClientIslandBal(payW) >= finalPrice
 			btn.Text = formatCash(finalPrice):gsub("^%$", "") .. " " .. payDef.CurrencyIcon
 			btn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
 			btn.TextColor3 = Color3.new(1, 1, 1)
@@ -2136,6 +2340,54 @@ local function refreshShopUI()
 			bRow.Stroke.Color = canAfford and bRow.Def.Color or STROKE_SUBTLE
 		end
 	end
+
+	-- Refresh Diamond Utility Shop Tab
+	local traitAttr = player:GetAttribute("PetTraitName")
+	if ShopState.ActiveTraitHeader then
+		ShopState.ActiveTraitHeader.Text = "Active Pet Trait: " .. (typeof(traitAttr) == "string" and #traitAttr > 0 and traitAttr or "None (Roll one below!)")
+	end
+	local landSlotsAttr = player:GetAttribute("LandSlots")
+	local perkSlotsAttr = player:GetAttribute("Perk_ExtraPetSlots")
+	local curSlots = math.min(
+		Config.PetSystem.MaxLandSlots,
+		(typeof(landSlotsAttr) == "number" and math.floor(landSlotsAttr) or Config.PetSystem.BaseLandSlots)
+			+ (typeof(perkSlotsAttr) == "number" and math.floor(perkSlotsAttr) or 0)
+	)
+	for _, dRow in ShopState.AllDiamondRows do
+		local def = dRow.Def
+		local btn = dRow.Button
+		if def.Id == "DiamondFloodShield" and player:GetAttribute("DiamondFloodShield") == true then
+			btn.Text = "ACTIVE"
+			btn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+			btn.TextColor3 = Color3.fromRGB(220, 255, 230)
+			dRow.Stroke.Color = COLOR_GREEN
+		elseif def.Id == "DiamondPetSlot" and curSlots >= Config.PetSystem.MaxLandSlots then
+			btn.Text = "MAX (8/8)"
+			btn.BackgroundColor3 = Color3.fromRGB(45, 130, 80)
+			btn.TextColor3 = Color3.fromRGB(220, 255, 230)
+			dRow.Stroke.Color = COLOR_GREEN
+		else
+			local canAfford = ShopState.CurrentDiamonds >= def.DiamondCost
+			btn.Text = tostring(def.DiamondCost) .. " 💎"
+			btn.BackgroundColor3 = canAfford and COLOR_GREEN or Color3.fromRGB(130, 50, 58)
+			btn.TextColor3 = Color3.new(1, 1, 1)
+			dRow.Stroke.Color = canAfford and def.Color or STROKE_SUBTLE
+		end
+	end
+end
+
+if ShopState.ShovelFilterBtn then
+	ShopState.ShovelFilterBtn.MouseButton1Click:Connect(function()
+		ShopState.ShowAllIslands = not ShopState.ShowAllIslands
+		refreshShopUI()
+	end)
+end
+
+if ShopState.BackpackFilterBtn then
+	ShopState.BackpackFilterBtn.MouseButton1Click:Connect(function()
+		ShopState.ShowAllIslands = not ShopState.ShowAllIslands
+		refreshShopUI()
+	end)
 end
 
 local function refreshQuestsUI()
@@ -2386,6 +2638,9 @@ for _, attr in {
 	"DigGlovesLevel",
 	"LuckyLevel",
 	"HasFloodShield",
+	"DiamondFloodShield",
+	"PetTraitName",
+	"LandSlots",
 	"UnlockedWorlds",
 	"OwnedShovelSkins",
 	"EquippedShovelSkin",
@@ -2432,10 +2687,13 @@ task.spawn(function()
 	local rebirths = leaderstats:WaitForChild("Rebirths", 10)
 
 	if diamonds and (diamonds:IsA("NumberValue") or diamonds:IsA("IntValue")) then
-		diamondsValueLabel.Text = "💎 " .. tostring(math.floor((diamonds :: any).Value))
+		ShopState.CurrentDiamonds = math.max(0, math.floor((diamonds :: any).Value))
+		diamondsValueLabel.Text = "💎 " .. tostring(ShopState.CurrentDiamonds)
 		diamonds.Changed:Connect(function(val)
-			diamondsValueLabel.Text = "💎 " .. tostring(math.floor(val))
+			ShopState.CurrentDiamonds = math.max(0, math.floor(val))
+			diamondsValueLabel.Text = "💎 " .. tostring(ShopState.CurrentDiamonds)
 			popScale(diamondsScale, 1.18)
+			refreshShopUI()
 		end)
 	end
 
@@ -2640,7 +2898,10 @@ do
 end
 
 FloodEvent.OnClientEvent:Connect(function(kind: string, amount: number?)
-	if kind == "ShieldSaved" then
+	if kind == "DiamondShieldSaved" then
+		play2D(Config.Sounds.CashSound, 0.9, 1.45)
+		showEventBanner("💎 DIAMOND SHIELD SAVED 100%!", "Your Diamond Shield protected ALL your carried ore!", COLOR_CYAN, 3.4)
+	elseif kind == "ShieldSaved" then
 		play2D(Config.Sounds.FloodSplash, 0.85, 1.15)
 		showEventBanner("🛡 FLOOD SHIELD SAVED 50%!", "Your shield protected half your Backpack!", COLOR_CYAN, 3.2)
 	elseif kind == "WashedAway" then
@@ -2954,7 +3215,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 					bestOrigin = w.Origin
 				end
 			end
-			sellBeaconPart.Position = bestOrigin + Vector3.new(-38, Config.Mine.SurfaceY + 3.5, -76)
+			sellBeaconPart.Position = bestOrigin + Vector3.new(-32, Config.Mine.SurfaceY + 3.5, -74)
 			sellBeam.Enabled = true
 		else
 			sellBeam.Enabled = false
@@ -3048,7 +3309,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			luckBoostLbl.Text = "🍀 2x LUCK: " .. formatTime(luckLeft)
 		end
 
-		shieldPill.Visible = player:GetAttribute("HasFloodShield") == true
+		shieldPill.Visible = (player:GetAttribute("HasFloodShield") == true) or (player:GetAttribute("DiamondFloodShield") == true)
 	end
 
 	if isBackpackFull and fullBanner.Visible then

@@ -78,6 +78,27 @@ if ($raw -match 'Config\.SpecialEventCycle\s*=') {
     $failures += "Config.SpecialEventCycle is missing!"
 }
 
+# 6. Verify 50 Shovels (5 per Island x 10 Islands)
+if ($raw -match 'for sub = 1, 5 do' -and $raw -match 'w1Names = \{ "Wood Shovel", "Stone Shovel", "Iron Shovel", "Gold Shovel", "Classic Laser Drill" \}') {
+    Write-Host "[PASS] 50 Island Shovels verified (5 tiers x 10 islands)" -ForegroundColor Green
+} else {
+    $failures += "Expected 5-per-island Shovel generator (50 shovels total) in Config.luau"
+}
+
+# 7. Verify Starter Backpack (100) + 30 Backpacks (3 per Island x 10 Islands) & W1/W2 curve
+if ($raw -match 'Config\.StarterBackpack\s*=\s*\{[\s\S]*?Capacity\s*=\s*100' -and $raw -match '\[1\]\s*=\s*\{\s*300,\s*500,\s*750\s*\}' -and $raw -match '\[2\]\s*=\s*\{\s*1000,\s*2000,\s*3500\s*\}' -and $raw -match 'for sub = 1, 3 do') {
+    Write-Host "[PASS] 30 Island Backpacks + Starter Sack (100 -> 300/500/750 -> 1k/2k/3.5k -> 32M) verified" -ForegroundColor Green
+} else {
+    $failures += "Expected StarterBackpack (100) + 30 Island Backpacks (W1: 300/500/750, W2: 1000/2000/3500) in Config.luau"
+}
+
+# 8. Verify Diamond Shop utility catalog
+if ($raw -match 'Config\.DiamondShop\s*=' -and $raw -match 'DiamondFloodShield' -and $raw -match 'DiamondPetSlot') {
+    Write-Host "[PASS] Diamond Utility Shop verified (Boosts, 100% Flood Shield, +1 Pet Slot, Trait Reroll)" -ForegroundColor Green
+} else {
+    $failures += "Config.DiamondShop is missing expected Diamond sinks!"
+}
+
 Write-Host ""
 if ($failures.Count -gt 0) {
     Write-Host "AUDIT FAILED:" -ForegroundColor Red

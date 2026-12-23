@@ -36,6 +36,7 @@ end
 local BuyItem = getRemote(Config.Remotes.BuyItem)
 local EquipTier = getRemote(Config.Remotes.EquipTier)
 local BuyBoost = getRemote(Config.Remotes.BuyBoost)
+local BuyDiamondItem = getRemote(Config.Remotes.BuyDiamondItem)
 local SkinAction = getRemote(Config.Remotes.SkinAction)
 local ShopFeedback = getRemote(Config.Remotes.ShopFeedback)
 local ShopPrompt = getRemote(Config.Remotes.ShopPrompt)
@@ -47,17 +48,18 @@ type CategoryDef = {
 	OwnedAttr: string,
 	EquipAttr: string?,
 	LegacyAttr: string?,
+	MinVal: number?,
 	Tiers: { { Level: number, Name: string, Price: number } },
 }
 
 local CATEGORIES: { [string]: CategoryDef } = {
-	Shovel = { OwnedAttr = "OwnedShovelLevel", EquipAttr = "EquippedShovelLevel", LegacyAttr = "ShovelLevel", Tiers = Config.Shovels :: any },
-	Backpack = { OwnedAttr = "OwnedBackpackLevel", EquipAttr = "EquippedBackpackLevel", LegacyAttr = "BackpackLevel", Tiers = Config.Backpacks :: any },
-	Jetpack = { OwnedAttr = "JetpackLevel", Tiers = Config.Jetpacks :: any },
-	Multiplier = { OwnedAttr = "MultiplierLevel", Tiers = Config.Multipliers :: any },
-	Speed = { OwnedAttr = "SpeedLevel", Tiers = Config.SpeedBoots :: any },
-	DigGloves = { OwnedAttr = "DigGlovesLevel", Tiers = Config.DigGloves :: any },
-	Lucky = { OwnedAttr = "LuckyLevel", Tiers = Config.LuckyUpgrades :: any },
+	Shovel = { OwnedAttr = "OwnedShovelLevel", EquipAttr = "EquippedShovelLevel", LegacyAttr = "ShovelLevel", MinVal = 1, Tiers = Config.Shovels :: any },
+	Backpack = { OwnedAttr = "OwnedBackpackLevel", EquipAttr = "EquippedBackpackLevel", LegacyAttr = "BackpackLevel", MinVal = 0, Tiers = Config.Backpacks :: any },
+	Jetpack = { OwnedAttr = "JetpackLevel", MinVal = 1, Tiers = Config.Jetpacks :: any },
+	Multiplier = { OwnedAttr = "MultiplierLevel", MinVal = 1, Tiers = Config.Multipliers :: any },
+	Speed = { OwnedAttr = "SpeedLevel", MinVal = 1, Tiers = Config.SpeedBoots :: any },
+	DigGloves = { OwnedAttr = "DigGlovesLevel", MinVal = 1, Tiers = Config.DigGloves :: any },
+	Lucky = { OwnedAttr = "LuckyLevel", MinVal = 1, Tiers = Config.LuckyUpgrades :: any },
 }
 
 local allShopPads = MineManager.GetAllShopPads()
@@ -141,12 +143,13 @@ local function getPlayerCurrentWorld(player: Player): number
 	return 1
 end
 
-local function getAttrLevel(player: Player, attr: string, maxVal: number): number
+local function getAttrLevel(player: Player, attr: string, maxVal: number, minVal: number?): number
+	local lo = minVal or 1
 	local level = player:GetAttribute(attr)
 	if typeof(level) ~= "number" then
-		return 1
+		return lo
 	end
-	return math.clamp(math.floor(level), 1, maxVal)
+	return math.clamp(math.floor(level), lo, maxVal)
 end
 
 local function isNearAnyShopBooth(player: Player): boolean
@@ -257,18 +260,22 @@ BuyItem.OnServerEvent:Connect(function(player: Player, category: any, targetLeve
 		return
 	end
 
-	local currentOwned = getAttrLevel(player, def.OwnedAttr, #def.Tiers)
+	local currentOwned = getAttrLevel(player, def.OwnedAttr, #def.Tiers, def.MinVal)
 	if level <= currentOwned then
 		ShopFeedback:FireClient(player, false, "Already owned!")
 		return
 	end
-	if level ~= currentOwned + 1 then
+	local item = def.Tiers[level] :: any
+	local isFirstOfUnlockedIsland = (category == "Shovel" or category == "Backpack")
+		and item.SubTier == 1
+		and typeof(item.WorldId) == "number"
+		and hasWorldUnlocked(player, item.WorldId)
+	if level ~= currentOwned + 1 and not isFirstOfUnlockedIsland then
 		local prevItem = def.Tiers[level - 1]
 		ShopFeedback:FireClient(player, false, "Buy " .. prevItem.Name .. " first!")
 		return
 	end
 
-	local item = def.Tiers[level] :: any
 	local payWorldId = getPlayerCurrentWorld(player)
 	if (category == "Shovel" or category == "Backpack") and typeof(item.WorldId) == "number" then
 		if not hasWorldUnlocked(player, item.WorldId) then
@@ -320,8 +327,9 @@ EquipTier.OnServerEvent:Connect(function(player: Player, category: any, targetLe
 	end
 	local def = CATEGORIES[category]
 	local level = math.floor(targetLevel)
-	local owned = getAttrLevel(player, def.OwnedAttr, #def.Tiers)
-	if level < 1 or level > owned then
+	local minLv = def.MinVal or 1
+	local owned = getAttrLevel(player, def.OwnedAttr, #def.Tiers, minLv)
+	if level < minLv or level > owned then
 		ShopFeedback:FireClient(player, false, "You don't own that tier yet!")
 		return
 	end
@@ -343,7 +351,8 @@ EquipTier.OnServerEvent:Connect(function(player: Player, category: any, targetLe
 	if def.LegacyAttr then
 		player:SetAttribute(def.LegacyAttr, level)
 	end
-	ShopFeedback:FireClient(player, true, "Equipped " .. def.Tiers[level].Name .. "!")
+	local eqName = if category == "Backpack" and level == 0 then Config.StarterBackpack.Name else def.Tiers[level].Name
+	ShopFeedback:FireClient(player, true, "Equipped " .. eqName .. "!")
 end)
 
 ----------------------------------------------------------------------
@@ -397,6 +406,95 @@ BuyBoost.OnServerEvent:Connect(function(player: Player, boostId: any)
 	elseif boostId == "FloodShield" then
 		player:SetAttribute("HasFloodShield", true)
 		ShopFeedback:FireClient(player, true, "Flood Shield active! (Saves 50% loot)")
+	end
+end)
+
+----------------------------------------------------------------------
+-- BuyDiamondItem (Practical Diamond Utility Sinks)
+----------------------------------------------------------------------
+local function getDiamonds(player: Player): NumberValue?
+	local ls = player:FindFirstChild("leaderstats")
+	local d = ls and ls:FindFirstChild("Diamonds")
+	if d and (d:IsA("NumberValue") or d:IsA("IntValue")) then
+		return d :: any
+	end
+	return nil
+end
+
+BuyDiamondItem.OnServerEvent:Connect(function(player: Player, itemId: any)
+	local now = os.clock()
+	if now - (lastBuy[player] or 0) < 0.25 then
+		return
+	end
+	lastBuy[player] = now
+	if not isNearAnyShopBooth(player) then
+		ShopFeedback:FireClient(player, false, "Walk up to the Diamond Shop booth to buy!")
+		return
+	end
+	if typeof(itemId) ~= "string" then
+		return
+	end
+	local item = Config.GetDiamondItem(itemId)
+	if not item then
+		return
+	end
+
+	if itemId == "DiamondFloodShield" and player:GetAttribute("DiamondFloodShield") == true then
+		ShopFeedback:FireClient(player, false, "You already have an active Diamond Flood Shield!")
+		return
+	end
+
+	local diamonds = getDiamonds(player)
+	local curDiamonds = diamonds and math.max(0, math.floor(diamonds.Value)) or 0
+	if curDiamonds < item.DiamondCost then
+		ShopFeedback:FireClient(player, false, string.format("Need %d more 💎 Diamonds! (Win Races / Chests / Quests)", item.DiamondCost - curDiamonds))
+		return
+	end
+
+	if itemId == "DiamondPetSlot" then
+		local bridge = ServerStorage:FindFirstChild("PetTradeBridge")
+		if not bridge or not bridge:IsA("BindableFunction") then
+			ShopFeedback:FireClient(player, false, "Land system unavailable right now.")
+			return
+		end
+		local ok, msg = bridge:Invoke("AddSlot", player)
+		if not ok then
+			ShopFeedback:FireClient(player, false, typeof(msg) == "string" and msg or "Pet slots already maxed!")
+			return
+		end
+		if diamonds then
+			diamonds.Value = math.max(0, math.floor(diamonds.Value - item.DiamondCost))
+		end
+		ShopFeedback:FireClient(player, true, "Unlocked +1 Pet Equip Slot!")
+		return
+	end
+
+	if diamonds then
+		diamonds.Value = math.max(0, math.floor(diamonds.Value - item.DiamondCost))
+	end
+
+	local nowT = os.time()
+	if itemId == "DiamondDig2x" then
+		local cur = player:GetAttribute("TempDigBoostEnd")
+		local base = typeof(cur) == "number" and math.max(nowT, cur) or nowT
+		player:SetAttribute("TempDigBoostEnd", base + 90)
+		ShopFeedback:FireClient(player, true, "Activated 2x Dig Speed (90s)!")
+	elseif itemId == "DiamondLuck2x" then
+		local cur = player:GetAttribute("TempLuckBoostEnd")
+		local base = typeof(cur) == "number" and math.max(nowT, cur) or nowT
+		player:SetAttribute("TempLuckBoostEnd", base + 90)
+		ShopFeedback:FireClient(player, true, "Activated 2x Luck Boost (90s)!")
+	elseif itemId == "DiamondFloodShield" then
+		player:SetAttribute("DiamondFloodShield", true)
+		ShopFeedback:FireClient(player, true, "Diamond Flood Shield active! (Saves 100% loot once)")
+	elseif itemId == "DiamondPetTrait" then
+		local traits = Config.PetTraits
+		local pick = traits[math.random(1, #traits)]
+		player:SetAttribute("PetTraitName", pick.Name .. " (" .. pick.Desc .. ")")
+		player:SetAttribute("PetTraitSell", pick.Sell)
+		player:SetAttribute("PetTraitSpeed", pick.Speed)
+		player:SetAttribute("PetTraitDig", pick.Dig)
+		ShopFeedback:FireClient(player, true, "Unlocked Pet Trait: " .. pick.Name .. " (" .. pick.Desc .. ")!")
 	end
 end)
 

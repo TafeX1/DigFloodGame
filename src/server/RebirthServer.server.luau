@@ -346,9 +346,9 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	player:SetAttribute("OwnedShovelLevel", 1)
 	player:SetAttribute("EquippedShovelLevel", 1)
 	player:SetAttribute("ShovelLevel", 1)
-	player:SetAttribute("OwnedBackpackLevel", 1)
-	player:SetAttribute("EquippedBackpackLevel", 1)
-	player:SetAttribute("BackpackLevel", 1)
+	player:SetAttribute("OwnedBackpackLevel", 0)
+	player:SetAttribute("EquippedBackpackLevel", 0)
+	player:SetAttribute("BackpackLevel", 0)
 	rebirths.Value += 1
 	local curTokens = player:GetAttribute("RebirthTokens")
 	local nextTokens = (typeof(curTokens) == "number" and math.floor(curTokens) or 0) + Config.Rebirth.TokensPerRebirth

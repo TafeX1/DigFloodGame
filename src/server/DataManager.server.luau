@@ -135,12 +135,16 @@ local function safeNum(v: any): number
 	return math.clamp(math.floor(v), 0, 1e12)
 end
 
-local function clampAttr(player: Player, name: string, maxVal: number): number
+local function clampAttrMin(player: Player, name: string, minVal: number, maxVal: number): number
 	local v = player:GetAttribute(name)
 	if typeof(v) ~= "number" then
-		return 1
+		return minVal
 	end
-	return math.clamp(math.floor(v), 1, maxVal)
+	return math.clamp(math.floor(v), minVal, maxVal)
+end
+
+local function clampAttr(player: Player, name: string, maxVal: number): number
+	return clampAttrMin(player, name, 1, maxVal)
 end
 
 local function strAttr(player: Player, name: string, fallback: string): string
@@ -180,8 +184,8 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 
 	local ownedShovel = clampAttr(player, "OwnedShovelLevel", #Config.Shovels)
 	local eqShovel = math.min(ownedShovel, clampAttr(player, "EquippedShovelLevel", #Config.Shovels))
-	local ownedBP = clampAttr(player, "OwnedBackpackLevel", #Config.Backpacks)
-	local eqBP = math.min(ownedBP, clampAttr(player, "EquippedBackpackLevel", #Config.Backpacks))
+	local ownedBP = clampAttrMin(player, "OwnedBackpackLevel", 0, #Config.Backpacks)
+	local eqBP = math.min(ownedBP, clampAttrMin(player, "EquippedBackpackLevel", 0, #Config.Backpacks))
 
 	local currencies: { [string]: number } = {}
 	for _, w in Config.Worlds do
@@ -298,8 +302,8 @@ local function loadPlayer(player: Player)
 		Diamonds = 0,
 		OwnedShovelLevel = 1,
 		EquippedShovelLevel = 1,
-		OwnedBackpackLevel = 1,
-		EquippedBackpackLevel = 1,
+		OwnedBackpackLevel = 0,
+		EquippedBackpackLevel = 0,
 		JetpackLevel = 1,
 		MultiplierLevel = 1,
 		SpeedLevel = 1,
@@ -358,12 +362,12 @@ local function loadPlayer(player: Player)
 				data.EquippedShovelLevel = data.OwnedShovelLevel
 			end
 			if typeof(saved.OwnedBackpackLevel) == "number" then
-				data.OwnedBackpackLevel = math.clamp(math.floor(saved.OwnedBackpackLevel), 1, #Config.Backpacks)
+				data.OwnedBackpackLevel = math.clamp(math.floor(saved.OwnedBackpackLevel), 0, #Config.Backpacks)
 			elseif typeof(saved.BackpackLevel) == "number" then
-				data.OwnedBackpackLevel = math.clamp(math.floor(saved.BackpackLevel), 1, #Config.Backpacks)
+				data.OwnedBackpackLevel = math.clamp(math.floor(saved.BackpackLevel), 0, #Config.Backpacks)
 			end
 			if typeof(saved.EquippedBackpackLevel) == "number" then
-				data.EquippedBackpackLevel = math.clamp(math.floor(saved.EquippedBackpackLevel), 1, data.OwnedBackpackLevel)
+				data.EquippedBackpackLevel = math.clamp(math.floor(saved.EquippedBackpackLevel), 0, data.OwnedBackpackLevel)
 			else
 				data.EquippedBackpackLevel = data.OwnedBackpackLevel
 			end

@@ -123,6 +123,7 @@ local allShopPads: { ShopPadEntry } = {}
 local worldGates: { BasePart } = {}
 local eggZones: { [string]: BasePart } = {}
 local landPlots: { LandPlotInfo } = {}
+local watchtowerBoards: { { Title: TextLabel, Sub: TextLabel, Beacon: BasePart } } = {}
 local raceArena: RaceArenaInfo
 local rebirthZone: BasePart
 local leaderboardSurface: SurfaceGui
@@ -309,8 +310,93 @@ local function buildWorldSelectorGate(accent: Color3, basePos: Vector3, lookTarg
 	portal.CanCollide = false
 	portal.CanTouch = true
 
-	addStudSign(portal, "WORLDS (20)", Color3.fromRGB(145, 235, 255), 9.6, 15, 3.2)
+	addStudSign(portal, "WORLDS (10)", Color3.fromRGB(145, 235, 255), 9.6, 15, 3.2)
 	return portal
+end
+
+local function buildDirectionalSign(text: string, accent: Color3, pos: Vector3, parent: Instance)
+	makePartCF("SignPost", Vector3.new(0.8, 7.2, 0.8), CFrame.new(pos + Vector3.new(0, 3.6, 0)), Color3.fromRGB(48, 54, 68), Enum.Material.Metal, parent)
+	local cap = makePartCF("SignCap", Vector3.new(1.2, 0.8, 1.2), CFrame.new(pos + Vector3.new(0, 7.5, 0)), accent, Enum.Material.Neon, parent)
+	addStudSign(cap, text, accent:Lerp(Color3.new(1, 1, 1), 0.35), 2.4, 14, 2.6)
+end
+
+local function buildFloodWatchtower(origin: Vector3, accent: Color3, parent: Instance)
+	local wt = Instance.new("Folder")
+	wt.Name = "FloodWatchtower"
+	wt.Parent = parent
+
+	local pos = origin + Vector3.new(58, SURFACE, -58)
+	local cf = CFrame.lookAt(pos, origin + Vector3.new(0, SURFACE, -76))
+
+	makePartCF("WTBase", Vector3.new(12, 1.0, 12), cf * CFrame.new(0, 0.5, 0), TRIM_STONE, Enum.Material.Concrete, wt)
+	for _, sx in { -4.6, 4.6 } do
+		for _, sz in { -4.6, 4.6 } do
+			makePartCF("Strut", Vector3.new(1.0, 15, 1.0), cf * CFrame.new(sx, 8.2, sz), Color3.fromRGB(46, 52, 66), Enum.Material.Metal, wt)
+		end
+	end
+	makePartCF("LookoutDeck", Vector3.new(13.5, 1.2, 13.5), cf * CFrame.new(0, 16.0, 0), Color3.fromRGB(34, 40, 54), Enum.Material.SmoothPlastic, wt)
+	local beacon = makePartCF("FloodBeacon", Vector3.new(3.2, 3.2, 3.2), cf * CFrame.new(0, 19.2, 0), accent, Enum.Material.Neon, wt)
+	beacon.Shape = Enum.PartType.Ball
+
+	local board = makePartCF("EventBoard", Vector3.new(12.2, 6.2, 0.8), cf * CFrame.new(0, 9.2, -5.2), Color3.fromRGB(16, 20, 32), Enum.Material.SmoothPlastic, wt)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 36
+	sg.LightInfluence = 0
+	sg.Parent = board
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Position = UDim2.fromScale(0.05, 0.08)
+	titleLbl.Size = UDim2.fromScale(0.9, 0.42)
+	titleLbl.Font = Enum.Font.FredokaOne
+	titleLbl.Text = "FLOOD WATCH"
+	titleLbl.TextScaled = true
+	titleLbl.TextColor3 = Color3.fromRGB(70, 235, 130)
+	titleLbl.Parent = sg
+
+	local subLbl = Instance.new("TextLabel")
+	subLbl.BackgroundTransparency = 1
+	subLbl.Position = UDim2.fromScale(0.05, 0.52)
+	subLbl.Size = UDim2.fromScale(0.9, 0.38)
+	subLbl.Font = Enum.Font.GothamBold
+	subLbl.Text = "DIGGING • 60s"
+	subLbl.TextScaled = true
+	subLbl.TextColor3 = Color3.fromRGB(235, 242, 255)
+	subLbl.Parent = sg
+
+	table.insert(watchtowerBoards, { Title = titleLbl, Sub = subLbl, Beacon = beacon })
+end
+
+local function buildAmbientProps(origin: Vector3, def: Config.WorldDef, parent: Instance)
+	local props = Instance.new("Folder")
+	props.Name = "WalkwayProps"
+	props.Parent = parent
+
+	-- Pit warning barriers along the forward approach rim
+	for _, bx in { -18, 18 } do
+		makePartCF("BarrierBase", Vector3.new(7.5, 2.0, 1.2), CFrame.new(origin + Vector3.new(bx, SURFACE + 1.0, -54)), Color3.fromRGB(48, 52, 62), Enum.Material.Metal, props)
+		makePartCF("BarrierStripe", Vector3.new(7.6, 0.55, 1.3), CFrame.new(origin + Vector3.new(bx, SURFACE + 1.45, -54)), Color3.fromRGB(255, 200, 40), Enum.Material.Neon, props)
+	end
+
+	-- Themed crates / pipes along left & right walkways
+	local propMat = if def.DecorType == "Crystal" then Enum.Material.Glass elseif def.DecorType == "Magma" then Enum.Material.Basalt else Enum.Material.WoodPlanks
+	local propCol = if def.DecorType == "Crystal" then def.AccentColor:Lerp(Color3.new(1, 1, 1), 0.2) elseif def.DecorType == "Magma" then Color3.fromRGB(45, 30, 32) else Color3.fromRGB(132, 92, 54)
+	for _, pOff in {
+		Vector3.new(-26, SURFACE + 1.5, -96),
+		Vector3.new(-58, SURFACE + 1.5, -72),
+		Vector3.new(26, SURFACE + 1.5, -96),
+		Vector3.new(66, SURFACE + 1.5, -72),
+	} do
+		makePartCF("ThemeCrate", Vector3.new(3.2, 3.0, 3.2), CFrame.new(origin + pOff) * CFrame.Angles(0, math.rad(18), 0), propCol, propMat, props)
+	end
+
+	-- Industrial accent pipes along left shop wing
+	for _, pz in { -68, -98 } do
+		local pipe = makePartCF("AccentPipe", Vector3.new(18, 1.1, 1.1), CFrame.new(origin + Vector3.new(-46, SURFACE + 0.65, pz)), Color3.fromRGB(68, 76, 92), Enum.Material.Metal, props)
+		pipe.Shape = Enum.PartType.Cylinder
+	end
 end
 
 local function buildRebirthPedestal(basePos: Vector3, lookTarget: Vector3, parent: Instance): BasePart
@@ -467,6 +553,7 @@ end
 local SHOP_BOOTHS = {
 	{ Tab = "Shovels", Title = "SHOVELS", Color = Color3.fromRGB(55, 185, 255) },
 	{ Tab = "Backpacks", Title = "BACKPACKS", Color = Color3.fromRGB(55, 220, 145) },
+	{ Tab = "Diamonds", Title = "💎 DIAMONDS", Color = Color3.fromRGB(95, 225, 255) },
 	{ Tab = "Jetpacks", Title = "JETPACKS", Color = Color3.fromRGB(255, 135, 35) },
 	{ Tab = "Upgrades", Title = "UPGRADES", Color = Color3.fromRGB(185, 80, 255) },
 	{ Tab = "Skins", Title = "SKINS", Color = Color3.fromRGB(255, 70, 165) },
@@ -497,14 +584,34 @@ local function buildWorld(def: Config.WorldDef): WorldState
 	makeBox("Ground_PZ", origin, -outer, groundBottom, outer, outer, SURFACE, zoneHalf, def.GroundColor, def.GroundMaterial, zone)
 	makeBox("Ground_NZ", origin, -outer, groundBottom, -zoneHalf, outer, SURFACE, -outer, def.GroundColor, def.GroundMaterial, zone)
 
-	-- Rim Walkways + Spacious North Shopping Courtyard
+	-- Rim Walkways + Branching Hub Paths (Forward Pit | Left Gear & Diamonds | Right Hatchery)
 	local rim = outer + 14
 	local walkTop = SURFACE + 0.12
+	local walkDark = def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.08)
 	makeBox("RimWalk_PX", origin, outer, SURFACE - 0.2, -rim, rim, walkTop, rim, def.WalkwayColor, Enum.Material.Concrete, zone)
 	makeBox("RimWalk_NX", origin, -rim, SURFACE - 0.2, -rim, -outer, walkTop, rim, def.WalkwayColor, Enum.Material.Concrete, zone)
 	makeBox("RimWalk_PZ", origin, -outer, SURFACE - 0.2, outer, outer, walkTop, rim, def.WalkwayColor, Enum.Material.Concrete, zone)
 	makeBox("RimWalk_NZ", origin, -outer, SURFACE - 0.2, -rim, outer, walkTop, -outer, def.WalkwayColor, Enum.Material.Concrete, zone)
-	makeBox("NorthPlaza", origin, -118, SURFACE - 0.2, -138, 118, walkTop, -rim, def.WalkwayColor:Lerp(Color3.new(0, 0, 0), 0.08), Enum.Material.Concrete, zone)
+
+	-- Central Hub Crossroads Pad + Glowing Edge Strips
+	makeBox("CentralHub", origin, -18, SURFACE - 0.2, -100, 18, walkTop + 0.06, -68, walkDark, Enum.Material.Concrete, zone)
+	-- Forward Branch (Hub -> Pit)
+	makeBox("Branch_Forward", origin, -10, SURFACE - 0.2, -68, 10, walkTop, -outer, def.WalkwayColor, Enum.Material.Concrete, zone)
+	makeBox("Glow_ForwardL", origin, -10.5, walkTop - 0.05, -68, -9.8, walkTop + 0.08, -outer, def.AccentColor, Enum.Material.Neon, zone)
+	makeBox("Glow_ForwardR", origin, 9.8, walkTop - 0.05, -68, 10.5, walkTop + 0.08, -outer, def.AccentColor, Enum.Material.Neon, zone)
+	-- Left Branch (Hub -> Gear & Diamond Shops + Worlds Gate)
+	makeBox("Branch_Left", origin, -124, SURFACE - 0.2, -94, -18, walkTop, -74, def.WalkwayColor, Enum.Material.Concrete, zone)
+	makeBox("ShopPromenade", origin, -126, SURFACE - 0.2, -134, -22, walkTop, -94, walkDark, Enum.Material.Concrete, zone)
+	makeBox("Glow_Left", origin, -118, walkTop - 0.05, -84.5, -18, walkTop + 0.08, -83.5, Color3.fromRGB(55, 195, 255), Enum.Material.Neon, zone)
+	makeBox("Branch_WorldsSpur", origin, -118, SURFACE - 0.2, -74, -92, walkTop, -6, walkDark, Enum.Material.Concrete, zone)
+	-- Right Branch (Hub -> Hatchery & Pets + Rebirth/Watchtower)
+	makeBox("Branch_Right", origin, 18, SURFACE - 0.2, -94, 118, walkTop, -74, def.WalkwayColor, Enum.Material.Concrete, zone)
+	makeBox("Glow_Right", origin, 18, walkTop - 0.05, -84.5, 112, walkTop + 0.08, -83.5, Color3.fromRGB(255, 205, 55), Enum.Material.Neon, zone)
+	makeBox("Branch_HatcheryPath", origin, 82, SURFACE - 0.2, -74, 118, walkTop, 6, walkDark, Enum.Material.Concrete, zone)
+
+	-- Directional Signposts at Hub Crossroads
+	buildDirectionalSign("← GEAR & 💎 SHOPS", Color3.fromRGB(55, 195, 255), origin + Vector3.new(-22, SURFACE, -84), zone)
+	buildDirectionalSign("HATCHERY & PETS →", Color3.fromRGB(255, 205, 55), origin + Vector3.new(22, SURFACE, -84), zone)
 
 	-- Enclosed Perimeter: 56-stud solid themed cliff + tall invisible anti-bypass barrier
 	-- (Players can jetpack up to 78 studs to peek over the rim toward the next island, without crossing!)
@@ -547,8 +654,8 @@ local function buildWorld(def: Config.WorldDef): WorldState
 	ceilCap.CanTouch = false
 	ceilCap.CastShadow = false
 
-	-- Spawn Pad
-	local spawnCF = CFrame.lookAt(origin + Vector3.new(0, SURFACE + 0.5, -76), origin + Vector3.new(0, SURFACE + 0.5, 0))
+	-- Spawn Pad at Central Hub Crossroads
+	local spawnCF = CFrame.lookAt(origin + Vector3.new(0, SURFACE + 0.5, -84), origin + Vector3.new(0, SURFACE + 0.5, 0))
 	if def.Id == 1 then
 		local sl = Instance.new("SpawnLocation")
 		sl.Name = "SafeZoneSpawn"
@@ -566,21 +673,33 @@ local function buildWorld(def: Config.WorldDef): WorldState
 		addStudSign(sp, string.format("%s (%gx)", def.Name, def.ValueMult), def.AccentColor:Lerp(Color3.new(1, 1, 1), 0.35), 7, 16, 3)
 	end
 
-	-- SellZone on EVERY Island
-	local sellZone = buildSellZone(origin + Vector3.new(-38, SURFACE, -76), zone)
+	-- SellZone on Forward Branch (right beside Pit approach!)
+	local sellZone = buildSellZone(origin + Vector3.new(-32, SURFACE, -74), zone)
 
-	-- WORLDS Selector Portal Gate on EVERY Island (West Plaza)
-	local gate = buildWorldSelectorGate(def.AccentColor, origin + Vector3.new(-96, SURFACE, -16), origin + Vector3.new(0, SURFACE, -16), zone)
+	-- WORLDS (10) Selector Portal Gate on Southwest Spur
+	local gate = buildWorldSelectorGate(def.AccentColor, origin + Vector3.new(-106, SURFACE, -14), origin + Vector3.new(0, SURFACE, -14), zone)
 	table.insert(worldGates, gate)
 
-	-- ALL 6 Shop Booths on EVERY Island's North Plaza
-	local boothXs = { -90, -54, -18, 18, 54, 90 }
+	-- ALL 7 Shop Booths along the Left Branch Gear & Diamond Promenade
+	local boothLayout = {
+		{ Pos = Vector3.new(-42, SURFACE, -116), Look = Vector3.new(-42, SURFACE, -84) }, -- Shovels
+		{ Pos = Vector3.new(-68, SURFACE, -116), Look = Vector3.new(-68, SURFACE, -84) }, -- Backpacks
+		{ Pos = Vector3.new(-94, SURFACE, -116), Look = Vector3.new(-94, SURFACE, -84) }, -- Diamonds
+		{ Pos = Vector3.new(-118, SURFACE, -104), Look = Vector3.new(-80, SURFACE, -84) }, -- Jetpacks
+		{ Pos = Vector3.new(-118, SURFACE, -74), Look = Vector3.new(-74, SURFACE, -74) }, -- Upgrades
+		{ Pos = Vector3.new(-82, SURFACE, -54), Look = Vector3.new(-82, SURFACE, -84) }, -- Skins
+		{ Pos = Vector3.new(-56, SURFACE, -54), Look = Vector3.new(-56, SURFACE, -84) }, -- Boosts
+	}
 	for i, b in SHOP_BOOTHS do
-		local bx = boothXs[i]
-		local bz = (i == 1 or i == 6) and -114 or -122
-		local pad = buildShopBooth(b.Tab, b.Title, b.Color, origin + Vector3.new(bx, SURFACE, bz), origin + Vector3.new(bx * 0.4, SURFACE, -58), zone)
+		local slot = boothLayout[i]
+		local pad = buildShopBooth(b.Tab, b.Title, b.Color, origin + slot.Pos, origin + slot.Look, zone)
 		table.insert(allShopPads, { Tab = b.Tab, Pad = pad, WorldId = def.Id })
 	end
+
+	-- Side Corner: Flood Watchtower & Live Event Board
+	buildFloodWatchtower(origin, def.AccentColor, zone)
+	-- Ambient Walkway Props (barriers, crates, pipes)
+	buildAmbientProps(origin, def, zone)
 
 	-- 3 Multi-Tier Egg Pedestals (Budget / Rare / Mythic) on EVERY Island's Hatchery Deck
 	local worldEggs = Config.GetEggsForWorld(def.Id)
@@ -596,8 +715,8 @@ local function buildWorld(def: Config.WorldDef): WorldState
 
 	-- Island 1 Hub Extras: Leaderboard, Rebirth Pedestal, 8 Player Land Plots
 	if def.Id == 1 then
-		leaderboardSurface = buildLeaderboardBoard(origin + Vector3.new(0, 0, -24), zone)
-		rebirthZone = buildRebirthPedestal(origin + Vector3.new(96, SURFACE, -48), origin + Vector3.new(0, SURFACE, -48), zone)
+		leaderboardSurface = buildLeaderboardBoard(origin + Vector3.new(10, 0, -52), zone)
+		rebirthZone = buildRebirthPedestal(origin + Vector3.new(102, SURFACE, -44), origin + Vector3.new(0, SURFACE, -44), zone)
 
 		-- 8 Personal Player Land Plots along the spacious South Lawn (Z = 142)
 		local landsFolder = Instance.new("Folder")
@@ -968,8 +1087,8 @@ function MineManager.Init()
 
 	mapFolder.Parent = Workspace
 
-	-- Deterministic integrity check on startup (verifies 10 islands, 30 eggs, 20 shovels, 10 backpacks)
-	if #Config.Worlds ~= 10 or #Config.Eggs ~= 30 or #Config.Shovels ~= 20 or #Config.Backpacks ~= 10 then
+	-- Deterministic integrity check on startup (verifies 10 islands, 30 eggs, 50 shovels, 30 backpacks)
+	if #Config.Worlds ~= 10 or #Config.Eggs ~= 30 or #Config.Shovels ~= 50 or #Config.Backpacks ~= 30 then
 		warn(string.format(
 			"[MineManager] Config count mismatch: Worlds=%d Eggs=%d Shovels=%d Backpacks=%d",
 			#Config.Worlds,
@@ -985,6 +1104,17 @@ function MineManager.EnsureWorldPitSpawned(worldId: number)
 	local ws = worldStates[worldId]
 	if ws and not ws.PitSpawned then
 		spawnTopRow(worldId)
+	end
+end
+
+function MineManager.UpdateWatchtowers(title: string, sub: string, color: Color3)
+	for _, entry in watchtowerBoards do
+		if entry.Title.Parent then
+			entry.Title.Text = title
+			entry.Title.TextColor3 = color
+			entry.Sub.Text = sub
+			entry.Beacon.Color = color
+		end
 	end
 end
 

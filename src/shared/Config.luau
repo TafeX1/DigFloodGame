@@ -7,9 +7,11 @@
 export type ShovelTier = {
 	Level: number,
 	WorldId: number,
+	SubTier: number,
 	Name: string,
 	Price: number,
 	Damage: number,
+	SpeedMult: number,
 	UnlocksLayer: number,
 	Color: Color3,
 }
@@ -17,9 +19,19 @@ export type ShovelTier = {
 export type BackpackTier = {
 	Level: number,
 	WorldId: number,
+	SubTier: number,
 	Name: string,
 	Price: number,
 	Capacity: number,
+	Color: Color3,
+}
+
+export type DiamondItemDef = {
+	Id: string,
+	Name: string,
+	Description: string,
+	DiamondCost: number,
+	Icon: string,
 	Color: Color3,
 }
 
@@ -272,49 +284,55 @@ function Config.GetWorldLayer(worldId: number, layerIndex: number): MineLayer
 end
 
 ----------------------------------------------------------------------
--- 20 Island-Locked Shovels (2 per Island x 10 Islands, bought with Island's Currency!)
+-- 50 Island-Locked Shovels (5 per Island x 10 Islands, bought with Island's Currency!)
 ----------------------------------------------------------------------
 Config.Shovels = {} :: { ShovelTier }
 do
+	local w1Names = { "Wood Shovel", "Stone Shovel", "Iron Shovel", "Gold Shovel", "Classic Laser Drill" }
+	local w1Prices = { 0, 120, 420, 1100, 2600 }
+	local w1Dmgs = { 1, 3, 7, 14, 26 }
+	local w1Colors = {
+		Color3.fromRGB(150, 105, 60),
+		Color3.fromRGB(135, 140, 150),
+		Color3.fromRGB(190, 200, 215),
+		Color3.fromRGB(255, 200, 45),
+		Color3.fromRGB(70, 235, 255),
+	}
+	local suffixes = { "Spade", "Pick-Shovel", "Excavator", "Auger", "Drill" }
+	local subPriceBase = { 260, 650, 1450, 3000, 6000 }
+	local subDmgMult = { 1.8, 3.6, 6.8, 12.0, 20.0 }
+	local subUnlocks = { 2, 4, 6, 8, 10 }
+	local subSpeeds = { 1.0, 1.05, 1.10, 1.16, 1.24 }
+
 	local lvl = 0
 	for _, w in Config.Worlds do
-		for sub = 1, 2 do
+		for sub = 1, 5 do
 			lvl += 1
 			local name: string
-			if lvl == 1 then
-				name = "Wood Shovel"
-			elseif lvl == 2 then
-				name = "Stone Shovel"
-			elseif sub == 1 then
-				name = w.ThemePrefix .. " Spade"
+			local basePrice: number
+			local dmg: number
+			local col: Color3
+			if w.Id == 1 then
+				name = w1Names[sub]
+				basePrice = w1Prices[sub]
+				dmg = w1Dmgs[sub]
+				col = w1Colors[sub]
 			else
-				name = w.ThemePrefix .. (w.Id >= 4 and " Drill" or " Excavator")
+				name = w.ThemePrefix .. " " .. suffixes[sub]
+				basePrice = roundNice(subPriceBase[sub] * math.pow(2.35, w.Id - 1))
+				dmg = math.max(4, math.round(subDmgMult[sub] * w.HPMult))
+				local tint = (5 - sub) * 0.08
+				col = w.AccentColor:Lerp(Color3.new(1, 1, 1), tint)
 			end
-			-- Priced in THIS island's currency (sub 1 = affordable after surface-layer mining, sub 2 = deep-layer tier)
-			local basePrice = if lvl == 1
-				then 0
-				elseif lvl == 2 then 280
-				elseif sub == 1 then roundNice(450 * math.pow(2.4, w.Id - 1))
-				else roundNice(1650 * math.pow(2.4, w.Id - 1))
-			local dmg = if lvl == 1
-				then 1
-				elseif lvl == 2 then 4
-				elseif sub == 1 then math.max(5, math.round(3.5 * w.HPMult))
-				else math.max(10, math.round(11 * w.HPMult))
-			-- Sub 1 unlocks Layers 1..5 on this island; Sub 2 unlocks all 10 layers on this island!
-			local unlocks = if lvl == 1 then 2 elseif sub == 1 then 5 else 10
-			local col = if lvl == 1
-				then Color3.fromRGB(150, 105, 60)
-				elseif lvl == 2 then Color3.fromRGB(135, 140, 150)
-				elseif sub == 1 then w.AccentColor:Lerp(Color3.new(1, 1, 1), 0.15)
-				else w.AccentColor
 			table.insert(Config.Shovels, {
 				Level = lvl,
 				WorldId = w.Id,
+				SubTier = sub,
 				Name = name,
 				Price = basePrice,
 				Damage = dmg,
-				UnlocksLayer = unlocks,
+				SpeedMult = subSpeeds[sub],
+				UnlocksLayer = subUnlocks[sub],
 				Color = col,
 			})
 		end
@@ -322,23 +340,78 @@ do
 end
 
 ----------------------------------------------------------------------
--- 10 Island-Locked Backpacks (1 per Island x 10 Islands, bought with Island's Currency!)
+-- Starter Sack (100 Cap) + 30 Island-Locked Backpacks (3 per Island x 10 Islands)
 ----------------------------------------------------------------------
+Config.StarterBackpack = {
+	Level = 0,
+	WorldId = 0,
+	SubTier = 0,
+	Name = "Starter Sack",
+	Price = 0,
+	Capacity = 100,
+	Color = Color3.fromRGB(145, 115, 80),
+} :: BackpackTier
+
 Config.Backpacks = {} :: { BackpackTier }
-for _, w in Config.Worlds do
-	local id = w.Id
-	local name = if id == 1 then "Starter Sack" else (w.ThemePrefix .. " Vault")
-	local price = if id == 1 then 0 else roundNice(600 * math.pow(2.35, id - 1))
-	local cap = if id == 1 then 24 else roundNice(24 * math.pow(1.52, id - 1))
-	table.insert(Config.Backpacks, {
-		Level = id,
-		WorldId = id,
-		Name = name,
-		Price = price,
-		Capacity = cap,
-		Color = id == 1 and Color3.fromRGB(145, 115, 80) or w.AccentColor,
-	})
+do
+	local capTable: { { number } } = {
+		[1] = { 300, 500, 750 },
+		[2] = { 1000, 2000, 3500 },
+		[3] = { 5000, 8500, 14000 },
+		[4] = { 20000, 32000, 50000 },
+		[5] = { 70000, 110000, 165000 },
+		[6] = { 230000, 350000, 520000 },
+		[7] = { 720000, 1050000, 1500000 },
+		[8] = { 2100000, 3000000, 4200000 },
+		[9] = { 5800000, 8200000, 11500000 },
+		[10] = { 16000000, 22500000, 32000000 },
+	}
+	local bpSuffixes = { "Satchel", "Pack", "Vault" }
+	local bpPriceBase = { 150, 520, 1350 }
+
+	local bpLvl = 0
+	for _, w in Config.Worlds do
+		local caps = capTable[w.Id]
+		for sub = 1, 3 do
+			bpLvl += 1
+			local price = if w.Id == 1
+				then bpPriceBase[sub]
+				else roundNice(bpPriceBase[sub] * math.pow(2.38, w.Id - 1))
+			local col = if w.Id == 1 and sub == 1
+				then Color3.fromRGB(165, 128, 86)
+				else w.AccentColor:Lerp(Color3.new(1, 1, 1), (3 - sub) * 0.14)
+			table.insert(Config.Backpacks, {
+				Level = bpLvl,
+				WorldId = w.Id,
+				SubTier = sub,
+				Name = w.ThemePrefix .. " " .. bpSuffixes[sub],
+				Price = price,
+				Capacity = caps[sub],
+				Color = col,
+			})
+		end
+	end
 end
+
+----------------------------------------------------------------------
+-- Diamond Shop Utility (Practical Diamond Sinks!)
+----------------------------------------------------------------------
+Config.DiamondShop = {
+	{ Id = "DiamondDig2x", Name = "2x Dig Speed (90s)", Description = "Swing twice as fast for 90s (stacks duration!)", DiamondCost = 12, Icon = "⚡", Color = Color3.fromRGB(65, 210, 255) },
+	{ Id = "DiamondLuck2x", Name = "2x Luck Boost (90s)", Description = "Double Lucky Block, Rare Vein & Chest rewards for 90s!", DiamondCost = 15, Icon = "🍀", Color = Color3.fromRGB(70, 235, 145) },
+	{ Id = "DiamondFloodShield", Name = "Diamond Flood Shield", Description = "Saves 100% of carried ore once during Flood / Flood Fever!", DiamondCost = 10, Icon = "🛡️", Color = Color3.fromRGB(95, 225, 255) },
+	{ Id = "DiamondPetSlot", Name = "+1 Pet Equip Slot", Description = "Permanently unlocks +1 active Land & Race Pet Slot (max 8)", DiamondCost = 35, Icon = "🐾", Color = Color3.fromRGB(185, 85, 255) },
+	{ Id = "DiamondPetTrait", Name = "Pet Trait Reroll", Description = "Roll a random permanent bonus trait (+6% to +15% Sell/Speed/Dig)!", DiamondCost = 20, Icon = "✨", Color = Color3.fromRGB(255, 205, 45) },
+} :: { DiamondItemDef }
+
+Config.PetTraits = {
+	{ Name = "Swift Paws", Desc = "+8% Walk Speed", Sell = 0, Speed = 0.08, Dig = 0 },
+	{ Name = "Greedy Claws", Desc = "+12% Sell Payout", Sell = 0.12, Speed = 0, Dig = 0 },
+	{ Name = "Stone Breaker", Desc = "+10% Dig Speed", Sell = 0, Speed = 0, Dig = 0.10 },
+	{ Name = "Turbo Miner", Desc = "+6% Speed & +8% Dig", Sell = 0, Speed = 0.06, Dig = 0.08 },
+	{ Name = "Golden Aura", Desc = "+10% Sell, +6% Speed, +8% Dig", Sell = 0.10, Speed = 0.06, Dig = 0.08 },
+	{ Name = "Mythic Blessing", Desc = "+15% Sell, +10% Speed, +12% Dig", Sell = 0.15, Speed = 0.10, Dig = 0.12 },
+}
 
 ----------------------------------------------------------------------
 -- 8 Balanced Jetpacks (Expensive, Scarce Scaling)
@@ -821,6 +894,7 @@ Config.Remotes = {
 	BuyItem = "BuyItem",
 	EquipTier = "EquipTier",
 	BuyBoost = "BuyBoost",
+	BuyDiamondItem = "BuyDiamondItem",
 	SkinAction = "SkinAction",
 	ShopFeedback = "ShopFeedback",
 	ShopPrompt = "ShopPrompt",
@@ -868,7 +942,19 @@ function Config.GetShovel(level: number): ShovelTier
 	return Config.Shovels[math.clamp(math.floor(level), 1, #Config.Shovels)]
 end
 function Config.GetBackpack(level: number): BackpackTier
-	return Config.Backpacks[math.clamp(math.floor(level), 1, #Config.Backpacks)]
+	local lv = math.floor(level)
+	if lv <= 0 then
+		return Config.StarterBackpack
+	end
+	return Config.Backpacks[math.clamp(lv, 1, #Config.Backpacks)]
+end
+function Config.GetDiamondItem(id: string): DiamondItemDef?
+	for _, item in Config.DiamondShop do
+		if item.Id == id then
+			return item
+		end
+	end
+	return nil
 end
 function Config.GetJetpack(level: number): JetpackTier
 	return Config.Jetpacks[math.clamp(math.floor(level), 1, #Config.Jetpacks)]

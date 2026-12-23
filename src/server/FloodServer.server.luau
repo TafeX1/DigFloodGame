@@ -151,6 +151,18 @@ local function broadcastState(phase: string, timeLeft: number, totalTime: number
 	ReplicatedStorage:SetAttribute("FloodTimeLeft", rounded)
 	ReplicatedStorage:SetAttribute("FloodTotalTime", totalTime)
 	FloodState:FireAllClients(phase, rounded, totalTime)
+
+	local evtKey = ReplicatedStorage:GetAttribute("ActiveEvent")
+	local evtName = (typeof(evtKey) == "string" and evtKey ~= "Normal") and (evtKey:upper() .. " EVENT") or "FLOOD WATCH"
+	if phase == "Warning" then
+		MineManager.UpdateWatchtowers("⚠️ FLOOD FEVER (2x)", string.format("FLOOD IN %ds!", rounded), Color3.fromRGB(255, 95, 65))
+	elseif phase == "Flood" then
+		MineManager.UpdateWatchtowers("🌊 FLOOD RISING!", string.format("2x RISK • %ds LEFT", rounded), Color3.fromRGB(255, 55, 75))
+	elseif phase == "Resetting" then
+		MineManager.UpdateWatchtowers("🔄 DRAINING PIT", string.format("NEXT ROUND: %ds", rounded), Color3.fromRGB(65, 200, 255))
+	else
+		MineManager.UpdateWatchtowers(evtName, string.format("DIGGING • %ds", rounded), Color3.fromRGB(70, 235, 130))
+	end
 end
 
 local function getStat(player: Player, name: string): NumberValue?
@@ -164,11 +176,15 @@ end
 
 local function washAwayPlayer(player: Player, worldId: number)
 	local backpack = getStat(player, "Backpack")
+	local hasDiamondShield = player:GetAttribute("DiamondFloodShield") == true
 	local hasInsurance = player:GetAttribute("GP_FloodInsurance") == true
 	local hasShield = player:GetAttribute("HasFloodShield") == true
 	local lostAmount = 0
 
-	if hasInsurance or hasShield then
+	if hasDiamondShield then
+		player:SetAttribute("DiamondFloodShield", false)
+		FloodEvent:FireClient(player, "DiamondShieldSaved", 0)
+	elseif hasInsurance or hasShield then
 		if not hasInsurance then
 			player:SetAttribute("HasFloodShield", false)
 		end

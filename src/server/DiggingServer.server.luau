@@ -98,11 +98,14 @@ local function getShovelLevel(player: Player): number
 end
 
 local function getBackpackLevel(player: Player): number
-	local level = player:GetAttribute("EquippedBackpackLevel") or player:GetAttribute("BackpackLevel")
+	local level = player:GetAttribute("EquippedBackpackLevel")
 	if typeof(level) ~= "number" then
-		return 1
+		level = player:GetAttribute("BackpackLevel")
 	end
-	return math.clamp(math.floor(level), 1, #Config.Backpacks)
+	if typeof(level) ~= "number" then
+		return 0
+	end
+	return math.clamp(math.floor(level), 0, #Config.Backpacks)
 end
 
 local function getDigGlovesLevel(player: Player): number
@@ -208,7 +211,8 @@ local function applyWalkSpeed(player: Player, humanoid: Humanoid?)
 		local baseSpeed = Config.GetSpeedBoots(getSpeedLevel(player)).WalkSpeed
 		local vipMult = player:GetAttribute("GP_VIP") == true and 1.20 or 1.0
 		local petBonusAttr = player:GetAttribute("PetSpeedBonus")
-		local petBonus = typeof(petBonusAttr) == "number" and petBonusAttr or 0
+		local traitSpdAttr = player:GetAttribute("PetTraitSpeed")
+		local petBonus = (typeof(petBonusAttr) == "number" and petBonusAttr or 0) + (typeof(traitSpdAttr) == "number" and traitSpdAttr or 0)
 		local inRace = player:GetAttribute("InRace") == true
 		if inRace then
 			local racePetBonus = math.clamp(petBonus, 0, Config.PetUpgrades.MaxRaceSpeedBonus)
@@ -637,6 +641,9 @@ local function onPlayerAdded(player: Player)
 	player:GetAttributeChangedSignal("PetSpeedBonus"):Connect(function()
 		applyWalkSpeed(player, nil)
 	end)
+	player:GetAttributeChangedSignal("PetTraitSpeed"):Connect(function()
+		applyWalkSpeed(player, nil)
+	end)
 	player:GetAttributeChangedSignal("InRace"):Connect(function()
 		applyWalkSpeed(player, nil)
 	end)
@@ -674,13 +681,16 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		return
 	end
 
-	-- rate limit (accounts for Mega Dig Frenzy x Dig Gloves x 2x Dig Speed Boost x Pet Dig Bonus)
+	-- rate limit (accounts for Mega Dig Frenzy x Shovel Speed x Dig Gloves x 2x Dig Speed Boost x Pet Dig Bonus)
 	local evt = getActiveEvent()
+	local shovelPre = Config.GetShovel(getShovelLevel(player))
+	local shovelSpdMult = shovelPre.SpeedMult or 1.0
 	local gloveMult = Config.GetDigGloves(getDigGlovesLevel(player)).SpeedMult
 	local tempDigMult = hasTempDigBoost(player) and 2.0 or 1.0
 	local petDigAttr = player:GetAttribute("PetDigBonus")
-	local petDigMult = 1 + (typeof(petDigAttr) == "number" and math.clamp(petDigAttr, 0, Config.PetUpgrades.MaxTotalDigBonus) or 0)
-	local totalDigSpeed = evt.DigSpeedMult * gloveMult * tempDigMult * petDigMult
+	local traitDigAttr = player:GetAttribute("PetTraitDig")
+	local petDigMult = 1 + math.clamp((typeof(petDigAttr) == "number" and petDigAttr or 0) + (typeof(traitDigAttr) == "number" and traitDigAttr or 0), 0, Config.PetUpgrades.MaxTotalDigBonus)
+	local totalDigSpeed = evt.DigSpeedMult * shovelSpdMult * gloveMult * tempDigMult * petDigMult
 	local now = os.clock()
 	if now - (lastSwing[player] or 0) < math.max(0.05, DIG.ServerCooldown / totalDigSpeed) then
 		return
@@ -943,7 +953,8 @@ local function hookSellZone(sellZone: BasePart)
 		local friendAttr = player:GetAttribute("FriendBoost")
 		local friendMult = 1 + (typeof(friendAttr) == "number" and math.clamp(friendAttr, 0, 0.5) or 0)
 		local petSellAttr = player:GetAttribute("PetSellBonus")
-		local petSellMult = 1 + (typeof(petSellAttr) == "number" and math.clamp(petSellAttr, 0, Config.PetUpgrades.MaxTotalSellBonus) or 0)
+		local traitSellAttr = player:GetAttribute("PetTraitSell")
+		local petSellMult = 1 + math.clamp((typeof(petSellAttr) == "number" and petSellAttr or 0) + (typeof(traitSellAttr) == "number" and traitSellAttr or 0), 0, Config.PetUpgrades.MaxTotalSellBonus)
 		local payout = math.max(1, math.round(rawAmount * shopMult * rebMult * tempMult * gpCashMult * friendMult * petSellMult))
 
 		backpackStat.Value = 0
