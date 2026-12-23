@@ -399,9 +399,23 @@ local function createMiniPetModel(def: Config.PetDef, basePos: Vector3, parent: 
 		spEmit.Parent = body
 	end
 
-	-- Clear Visual Tier Distinction: Tier 2 (Rare) gets glowing halo ring; Tier 3 (Mythic) gets floating Crown + PointLight!
+	-- Cute glossy white eye shine + rosy cheeks + grounded little feet so pets never look floating/blocky!
+	if sp ~= "Golem" and sp ~= "Crab" then
+		local fz = if sp == "Fox" then -2.14 elseif sp == "Dragon" then -2.41 elseif sp == "Turtle" then -2.14 elseif sp == "Bird" then -0.94 else -1.24
+		local fy = if sp == "Fox" then 0.74 elseif sp == "Dragon" then 0.78 elseif sp == "Turtle" then 0.1 else 0.36
+		addPart("PupilL", Vector3.new(0.11, 0.11, 0.1), CFrame.new(-0.42, fy, fz), Color3.new(1, 1, 1), Enum.Material.Neon, Enum.PartType.Ball)
+		addPart("PupilR", Vector3.new(0.11, 0.11, 0.1), CFrame.new(0.42, fy, fz), Color3.new(1, 1, 1), Enum.Material.Neon, Enum.PartType.Ball)
+		addPart("CheekL", Vector3.new(0.24, 0.14, 0.1), CFrame.new(-0.62, fy - 0.24, fz + 0.08), Color3.fromRGB(255, 130, 165), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		addPart("CheekR", Vector3.new(0.24, 0.14, 0.1), CFrame.new(0.62, fy - 0.24, fz + 0.08), Color3.fromRGB(255, 130, 165), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	end
+	if sp == "Mole" or sp == "Fox" or sp == "Dragon" or sp == "Bird" then
+		addPart("FootL", Vector3.new(0.45, 0.35, 0.55), CFrame.new(-0.55, -0.95, -0.2), def.AccentColor, Enum.Material.SmoothPlastic, nil)
+		addPart("FootR", Vector3.new(0.45, 0.35, 0.55), CFrame.new(0.55, -0.95, -0.2), def.AccentColor, Enum.Material.SmoothPlastic, nil)
+	end
+
+	-- Clear Visual Tier Distinction: Horizontal flat halo ring (Cylinder rotated 90 deg on Z!) + Mythic Crown!
 	if def.Tier >= 2 then
-		addPart("TierRing", Vector3.new(3.2, 0.16, 3.2), CFrame.new(0, -1.25, 0), def.AccentColor, Enum.Material.Neon, Enum.PartType.Cylinder)
+		addPart("TierRing", Vector3.new(0.14, 3.0, 3.0), CFrame.new(0, -1.05, 0) * CFrame.Angles(0, 0, math.rad(90)), def.AccentColor, Enum.Material.Neon, Enum.PartType.Cylinder)
 	end
 	if def.Tier >= 3 then
 		addPart("MythicCrown", Vector3.new(1.15, 0.42, 1.15), CFrame.new(0, 1.85, 0), Color3.fromRGB(255, 215, 45), Enum.Material.Neon, nil)
@@ -1074,9 +1088,10 @@ RunService.Heartbeat:Connect(function()
 	for _, state in playerStates do
 		for _, bp in state.SpawnedModels do
 			if bp.Model.Parent and bp.Model.PrimaryPart then
-				local bobY = math.sin(t * 2.8 + bp.Phase) * 0.45
+				-- Cute grounded hop bounce on the grass instead of floating awkwardly in mid-air!
+				local hopY = math.abs(math.sin(t * 2.6 + bp.Phase)) * 0.42
 				local yaw = math.sin(t * 1.1 + bp.Phase) * 0.35
-				bp.Model:PivotTo(CFrame.new(bp.BasePos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, yaw, 0))
+				bp.Model:PivotTo(CFrame.new(bp.BasePos + Vector3.new(0, hopY, 0)) * CFrame.Angles(0, yaw, 0))
 			end
 		end
 	end

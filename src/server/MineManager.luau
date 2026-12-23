@@ -5,6 +5,7 @@
 -- Island 1 Hub also includes the 6-Egg Pet Hatchery, 8 Player Land Plots, Rebirth Pedestal, and 3D Leaderboard.
 -- All 3D BillboardGuis use fixed stud-based sizing (MaxDistance = 85) so text never overlaps or balloons.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -254,24 +255,47 @@ local function buildShopBooth(
 
 	local cf = CFrame.lookAt(basePos, Vector3.new(lookTarget.X, basePos.Y, lookTarget.Z))
 
-	makePartCF("Base", Vector3.new(14, 0.8, 10), cf * CFrame.new(0, 0.4, 0), TRIM_STONE, Enum.Material.Concrete, booth)
-	makePartCF("BackWall", Vector3.new(12.5, 7.5, 1.0), cf * CFrame.new(0, 4.5, 4.0), Color3.fromRGB(42, 48, 62), Enum.Material.SmoothPlastic, booth)
-	makePartCF("Counter", Vector3.new(11.6, 3.2, 2.2), cf * CFrame.new(0, 2.4, -1.6), Color3.fromRGB(95, 70, 48), Enum.Material.WoodPlanks, booth)
-	makePartCF("CounterTop", Vector3.new(12.2, 0.35, 2.8), cf * CFrame.new(0, 4.15, -1.6), Color3.fromRGB(220, 225, 235), Enum.Material.SmoothPlastic, booth)
+	-- Stepped stone foundation + detailed back wall with display shelves
+	makePartCF("Base", Vector3.new(15.2, 0.8, 11.2), cf * CFrame.new(0, 0.4, 0), TRIM_STONE, Enum.Material.Cobblestone, booth)
+	makePartCF("InnerFloor", Vector3.new(13.6, 0.3, 9.6), cf * CFrame.new(0, 0.9, 0), Color3.fromRGB(72, 78, 92), Enum.Material.SmoothPlastic, booth)
+	makePartCF("BackWall", Vector3.new(13.2, 8.2, 1.0), cf * CFrame.new(0, 4.9, 4.4), Color3.fromRGB(36, 42, 56), Enum.Material.SmoothPlastic, booth)
+	makePartCF("Shelf", Vector3.new(10.6, 0.35, 1.4), cf * CFrame.new(0, 5.2, 3.2), Color3.fromRGB(110, 78, 50), Enum.Material.WoodPlanks, booth)
+	-- Decorative sample props on the shop shelf
+	makePartCF("DisplayProp1", Vector3.new(1.5, 1.5, 1.5), cf * CFrame.new(-3.2, 6.1, 3.2) * CFrame.Angles(0, math.rad(25), 0), accent, Enum.Material.Neon, booth)
+	makePartCF("DisplayProp2", Vector3.new(1.8, 1.2, 1.2), cf * CFrame.new(0, 6.0, 3.2), Color3.fromRGB(255, 215, 65), Enum.Material.Metal, booth)
+	makePartCF("DisplayProp3", Vector3.new(1.4, 1.6, 1.4), cf * CFrame.new(3.2, 6.2, 3.2) * CFrame.Angles(0, math.rad(-20), 0), accent:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Glass, booth)
 
-	for _, sx in { -5.6, 5.6 } do
-		for _, sz in { -3.6, 3.6 } do
-			makePartCF("Post", Vector3.new(0.95, 8.4, 0.95), cf * CFrame.new(sx, 5.0, sz), Color3.fromRGB(58, 64, 78), Enum.Material.Metal, booth)
+	-- Polished wooden counter with marble top & side trim
+	makePartCF("Counter", Vector3.new(12.2, 3.3, 2.3), cf * CFrame.new(0, 2.5, -1.6), Color3.fromRGB(108, 76, 48), Enum.Material.WoodPlanks, booth)
+	makePartCF("CounterTop", Vector3.new(12.8, 0.38, 2.9), cf * CFrame.new(0, 4.3, -1.6), Color3.fromRGB(230, 236, 245), Enum.Material.Marble, booth)
+	makePartCF("CounterGlow", Vector3.new(11.8, 0.28, 0.25), cf * CFrame.new(0, 2.6, -2.8), accent, Enum.Material.Neon, booth)
+
+	for _, sx in { -6.0, 6.0 } do
+		for _, sz in { -4.0, 4.0 } do
+			makePartCF("PostFoot", Vector3.new(1.5, 0.8, 1.5), cf * CFrame.new(sx, 1.2, sz), Color3.fromRGB(78, 86, 102), Enum.Material.Metal, booth)
+			makePartCF("Post", Vector3.new(0.95, 8.6, 0.95), cf * CFrame.new(sx, 5.4, sz), Color3.fromRGB(52, 58, 72), Enum.Material.Metal, booth)
 		end
 	end
 
-	makePartCF("Roof", Vector3.new(15.2, 1.0, 11.4), cf * CFrame.new(0, 9.5, 0), Color3.fromRGB(30, 36, 50), Enum.Material.SmoothPlastic, booth)
-	local trim = makePartCF("RoofNeon", Vector3.new(15.5, 0.42, 0.45), cf * CFrame.new(0, 9.2, -5.6), accent, Enum.Material.Neon, booth)
+	-- Roof + Colorful Striped Awning Canopy + Warm Interior Shop Light
+	makePartCF("Roof", Vector3.new(15.8, 1.1, 11.8), cf * CFrame.new(0, 9.8, 0), Color3.fromRGB(28, 34, 48), Enum.Material.SmoothPlastic, booth)
+	for sIdx = -2, 2 do
+		local stripeCol = (sIdx % 2 == 0) and accent or Color3.fromRGB(240, 244, 252)
+		makePartCF("AwningStripe", Vector3.new(2.9, 0.45, 3.4), cf * CFrame.new(sIdx * 3.0, 8.6, -6.4) * CFrame.Angles(math.rad(-22), 0, 0), stripeCol, Enum.Material.SmoothPlastic, booth)
+	end
+	local trim = makePartCF("RoofNeon", Vector3.new(16.0, 0.48, 0.5), cf * CFrame.new(0, 9.6, -5.9), accent, Enum.Material.Neon, booth)
+	local shopLight = Instance.new("PointLight")
+	shopLight.Color = Color3.fromRGB(255, 242, 215)
+	shopLight.Range = 22
+	shopLight.Brightness = 1.2
+	shopLight.Parent = trim
 
-	local pad = makePartCF("ShopPad_" .. tabName, Vector3.new(10.5, 0.65, 6.2), cf * CFrame.new(0, 0.32, -7.2), accent, Enum.Material.Neon, booth)
+	-- Framed Glowing Shop Pad
+	makePartCF("PadFrame", Vector3.new(11.4, 0.45, 7.0), cf * CFrame.new(0, 0.22, -7.6), Color3.fromRGB(40, 46, 62), Enum.Material.Metal, booth)
+	local pad = makePartCF("ShopPad_" .. tabName, Vector3.new(10.5, 0.65, 6.2), cf * CFrame.new(0, 0.34, -7.6), accent, Enum.Material.Neon, booth)
 	pad.CanTouch = true
 
-	addStudSign(trim, title, accent:Lerp(Color3.new(1, 1, 1), 0.35), 2.8, 12, 2.6)
+	addStudSign(trim, title, accent:Lerp(Color3.new(1, 1, 1), 0.35), 3.0, 12.5, 2.8)
 	return pad
 end
 
@@ -561,7 +585,7 @@ local function buildLandPlot(index: number, centerPos: Vector3, parent: Instance
 		for col = 0, 3 do
 			local px = centerPos.X - 7.5 + col * 5.0
 			local pz = centerPos.Z + 1.0 + row * 6.5
-			table.insert(petPositions, Vector3.new(px, SURFACE + 3.2, pz))
+			table.insert(petPositions, Vector3.new(px, SURFACE + 1.55, pz))
 		end
 	end
 
@@ -587,18 +611,25 @@ end
 ----------------------------------------------------------------------
 local function buildDecor(decorType: string, pos: Vector3, accent: Color3, parent: Instance)
 	if decorType == "Tree" then
-		makePartCF("Trunk", Vector3.new(1.8, 7.5, 1.8), CFrame.new(pos + Vector3.new(0, 3.75, 0)), Color3.fromRGB(108, 72, 42), Enum.Material.Wood, parent)
-		makePartCF("Canopy1", Vector3.new(9, 4.2, 9), CFrame.new(pos + Vector3.new(0, 9.0, 0)), Color3.fromRGB(68, 152, 62), Enum.Material.SmoothPlastic, parent)
-		makePartCF("Canopy2", Vector3.new(6, 3.6, 6), CFrame.new(pos + Vector3.new(0, 12.2, 0)), Color3.fromRGB(90, 180, 76), Enum.Material.SmoothPlastic, parent)
+		makePartCF("Trunk", Vector3.new(2.0, 8.2, 2.0), CFrame.new(pos + Vector3.new(0, 4.1, 0)), Color3.fromRGB(108, 72, 42), Enum.Material.Wood, parent)
+		local c1 = makePartCF("Canopy1", Vector3.new(10, 5.2, 10), CFrame.new(pos + Vector3.new(0, 9.5, 0)), Color3.fromRGB(58, 148, 56), Enum.Material.Grass, parent)
+		c1.Shape = Enum.PartType.Ball
+		local c2 = makePartCF("Canopy2", Vector3.new(7.4, 4.6, 7.4), CFrame.new(pos + Vector3.new(1.4, 12.6, -0.8)), Color3.fromRGB(82, 178, 72), Enum.Material.Grass, parent)
+		c2.Shape = Enum.PartType.Ball
+		local rock = makePartCF("BaseRock", Vector3.new(3.2, 1.8, 2.8), CFrame.new(pos + Vector3.new(-2.4, 0.9, 1.8)) * CFrame.Angles(0, math.rad(25), 0), Color3.fromRGB(110, 114, 122), Enum.Material.Rock, parent)
+		rock.Shape = Enum.PartType.Ball
 	elseif decorType == "Crystal" then
-		makePartCF("Crystal1", Vector3.new(2.8, 12, 2.8), CFrame.new(pos + Vector3.new(0, 5.5, 0)) * CFrame.Angles(math.rad(8), math.rad(20), math.rad(-6)), accent, Enum.Material.Neon, parent)
-		makePartCF("Crystal2", Vector3.new(2.0, 7.5, 2.0), CFrame.new(pos + Vector3.new(2.4, 3.5, 1.4)) * CFrame.Angles(math.rad(-14), math.rad(55), math.rad(16)), accent:Lerp(Color3.new(1, 1, 1), 0.25), Enum.Material.Neon, parent)
+		makePartCF("CrystalBase", Vector3.new(5.5, 1.8, 5.5), CFrame.new(pos + Vector3.new(0, 0.9, 0)), Color3.fromRGB(48, 42, 72), Enum.Material.Slate, parent)
+		makePartCF("Crystal1", Vector3.new(3.0, 13, 3.0), CFrame.new(pos + Vector3.new(0, 6.5, 0)) * CFrame.Angles(math.rad(8), math.rad(20), math.rad(-6)), accent, Enum.Material.Neon, parent)
+		makePartCF("Crystal2", Vector3.new(2.1, 8.2, 2.1), CFrame.new(pos + Vector3.new(2.5, 4.0, 1.4)) * CFrame.Angles(math.rad(-14), math.rad(55), math.rad(16)), accent:Lerp(Color3.new(1, 1, 1), 0.28), Enum.Material.Neon, parent)
 	elseif decorType == "Magma" then
-		makePartCF("Basalt", Vector3.new(4.2, 10, 4.2), CFrame.new(pos + Vector3.new(0, 5, 0)), Color3.fromRGB(35, 28, 32), Enum.Material.Basalt, parent)
-		makePartCF("LavaCap", Vector3.new(3.2, 1.2, 3.2), CFrame.new(pos + Vector3.new(0, 10.5, 0)), accent, Enum.Material.Neon, parent)
+		makePartCF("Basalt", Vector3.new(4.6, 11, 4.6), CFrame.new(pos + Vector3.new(0, 5.5, 0)), Color3.fromRGB(35, 28, 32), Enum.Material.Basalt, parent)
+		makePartCF("LavaRing", Vector3.new(5.2, 1.0, 5.2), CFrame.new(pos + Vector3.new(0, 5.5, 0)), accent, Enum.Material.Neon, parent)
+		makePartCF("LavaCap", Vector3.new(3.4, 1.6, 3.4), CFrame.new(pos + Vector3.new(0, 11.4, 0)), accent, Enum.Material.Neon, parent)
 	else
-		makePartCF("Obelisk", Vector3.new(3.6, 11, 3.6), CFrame.new(pos + Vector3.new(0, 5.5, 0)), TRIM_STONE, Enum.Material.Sandstone, parent)
-		makePartCF("ObeliskTrim", Vector3.new(4.0, 0.8, 4.0), CFrame.new(pos + Vector3.new(0, 11.2, 0)), accent, Enum.Material.Neon, parent)
+		makePartCF("ObeliskBase", Vector3.new(5.4, 2.0, 5.4), CFrame.new(pos + Vector3.new(0, 1.0, 0)), TRIM_STONE, Enum.Material.Sandstone, parent)
+		makePartCF("Obelisk", Vector3.new(3.6, 11.5, 3.6), CFrame.new(pos + Vector3.new(0, 6.8, 0)), TRIM_STONE, Enum.Material.Sandstone, parent)
+		makePartCF("ObeliskTrim", Vector3.new(4.2, 1.0, 4.2), CFrame.new(pos + Vector3.new(0, 12.8, 0)), accent, Enum.Material.Neon, parent)
 	end
 end
 
@@ -1185,6 +1216,45 @@ function MineManager.Init()
 	local existing = Workspace:FindFirstChild("Mine")
 	if existing then
 		existing:Destroy()
+	end
+
+	-- Setup Rich 3D Volumetric Clouds + Atmosphere + Bloom + ColorCorrection + SunRays!
+	if not Workspace.Terrain:FindFirstChildOfClass("Clouds") then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.58
+		clouds.Density = 0.62
+		clouds.Color = Color3.fromRGB(245, 248, 255)
+		clouds.Parent = Workspace.Terrain
+	end
+	if not Lighting:FindFirstChildOfClass("Atmosphere") then
+		local atmo = Instance.new("Atmosphere")
+		atmo.Density = 0.26
+		atmo.Offset = 0.25
+		atmo.Color = Color3.fromRGB(195, 220, 245)
+		atmo.Decay = Color3.fromRGB(120, 145, 175)
+		atmo.Glare = 0.15
+		atmo.Haze = 0.65
+		atmo.Parent = Lighting
+	end
+	if not Lighting:FindFirstChildOfClass("BloomEffect") then
+		local bloom = Instance.new("BloomEffect")
+		bloom.Intensity = 0.32
+		bloom.Size = 18
+		bloom.Threshold = 1.65
+		bloom.Parent = Lighting
+	end
+	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
+		local cc = Instance.new("ColorCorrectionEffect")
+		cc.Saturation = 0.14
+		cc.Contrast = 0.06
+		cc.Brightness = 0.02
+		cc.Parent = Lighting
+	end
+	if not Lighting:FindFirstChildOfClass("SunRaysEffect") then
+		local rays = Instance.new("SunRaysEffect")
+		rays.Intensity = 0.08
+		rays.Spread = 0.75
+		rays.Parent = Lighting
 	end
 
 	mapFolder = Instance.new("Folder")

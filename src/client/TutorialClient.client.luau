@@ -1,6 +1,6 @@
 -- TutorialClient
--- Interactive First-Time Player Tutorial with glowing 3D directional Beam,
--- sleek instruction card, always-visible SKIP TUTORIAL button, and completion reward (+$150 & +5 💎).
+-- Cinematic Intro Animation on join + Clean "Want to play the Tutorial? (YES / NO)" popup,
+-- followed by 5-step Guided Tutorial with glowing 3D directional Beam & completion reward (+150 Coins & +5 💎).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,24 +17,267 @@ local playerGui = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild(Config.Remotes.FolderName)
 local CompleteTutorial = remotes:WaitForChild(Config.Remotes.CompleteTutorial) :: RemoteEvent
 
--- Wait for DataManager to finish loading saved TutorialCompleted flag
+local function playChime(pitch: number, vol: number?)
+	if player:GetAttribute("SfxMuted") == true then
+		return
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = Config.Sounds.CrystalChime
+	s.Volume = vol or 0.55
+	s.PlaybackSpeed = pitch
+	s.Parent = SoundService
+	s:Play()
+	Debris:AddItem(s, 2.5)
+end
+
+local function addCorner(p: Instance, r: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = p
+end
+
+local function addStroke(p: Instance, col: Color3, thick: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = col
+	s.Thickness = thick
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = p
+	return s
+end
+
+----------------------------------------------------------------------
+-- 1. Cinematic Intro Animation (runs smoothly on join)
+----------------------------------------------------------------------
+local function playIntroAnimation()
+	local introGui = Instance.new("ScreenGui")
+	introGui.Name = "IntroCinematicHUD"
+	introGui.ResetOnSpawn = false
+	introGui.IgnoreGuiInset = true
+	introGui.DisplayOrder = 40
+	introGui.Parent = playerGui
+
+	local overlay = Instance.new("Frame")
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(10, 14, 24)
+	overlay.BackgroundTransparency = 0.25
+	overlay.BorderSizePixel = 0
+	overlay.Parent = introGui
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	titleLbl.Position = UDim2.fromScale(0.5, 0.44)
+	titleLbl.Size = UDim2.new(0.85, 0, 0, 74)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.FredokaOne
+	titleLbl.Text = "⛏ DIG & FLOOD SIMULATOR"
+	titleLbl.TextScaled = true
+	titleLbl.TextColor3 = Color3.fromRGB(255, 215, 65)
+	titleLbl.TextStrokeColor3 = Color3.fromRGB(10, 14, 24)
+	titleLbl.TextStrokeTransparency = 0
+	titleLbl.TextTransparency = 1
+	titleLbl.Parent = overlay
+
+	local subLbl = Instance.new("TextLabel")
+	subLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	subLbl.Position = UDim2.fromScale(0.5, 0.54)
+	subLbl.Size = UDim2.new(0.75, 0, 0, 32)
+	subLbl.BackgroundTransparency = 1
+	subLbl.Font = Enum.Font.GothamBold
+	subLbl.Text = "DIG DEEP  •  ESCAPE THE RISING FLOOD  •  UNLOCK 10 ISLANDS"
+	subLbl.TextScaled = true
+	subLbl.TextColor3 = Color3.fromRGB(130, 230, 255)
+	subLbl.TextTransparency = 1
+	subLbl.Parent = overlay
+
+	local titleScale = Instance.new("UIScale")
+	titleScale.Scale = 0.65
+	titleScale.Parent = titleLbl
+
+	local skipIntroBtn = Instance.new("TextButton")
+	skipIntroBtn.AnchorPoint = Vector2.new(1, 1)
+	skipIntroBtn.Position = UDim2.new(1, -24, 1, -24)
+	skipIntroBtn.Size = UDim2.fromOffset(120, 36)
+	skipIntroBtn.BackgroundColor3 = Color3.fromRGB(28, 36, 54)
+	skipIntroBtn.BackgroundTransparency = 0.2
+	skipIntroBtn.BorderSizePixel = 0
+	skipIntroBtn.Font = Enum.Font.FredokaOne
+	skipIntroBtn.Text = "SKIP INTRO ⏭"
+	skipIntroBtn.TextSize = 14
+	skipIntroBtn.TextColor3 = Color3.fromRGB(220, 230, 245)
+	skipIntroBtn.Parent = overlay
+	addCorner(skipIntroBtn, 10)
+
+	local skipped = false
+	skipIntroBtn.MouseButton1Click:Connect(function()
+		skipped = true
+	end)
+
+	-- Smooth camera sweep over Hub Island 1
+	local cam = Workspace.CurrentCamera
+	local hubOrigin = Config.Worlds[1].Origin
+	local prevCamType = cam and cam.CameraType or Enum.CameraType.Custom
+	if cam then
+		cam.CameraType = Enum.CameraType.Scriptable
+	end
+
+	playChime(1.15, 0.5)
+	TweenService:Create(titleLbl, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0 }):Play()
+	TweenService:Create(titleScale, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	TweenService:Create(subLbl, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.2), { TextTransparency = 0 }):Play()
+
+	local duration = 3.0
+	local startT = os.clock()
+	while not skipped do
+		local t = math.clamp((os.clock() - startT) / duration, 0, 1)
+		if cam then
+			local angle = math.rad(-50 + t * 80)
+			local radius = 115 - t * 22
+			local height = 52 - t * 14
+			local camPos = hubOrigin + Vector3.new(math.sin(angle) * radius, height, -24 - math.cos(angle) * radius)
+			cam.CFrame = CFrame.lookAt(camPos, hubOrigin + Vector3.new(0, 2, -20))
+		end
+		if t >= 1 then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+
+	-- Fade out intro smoothly & return camera to player
+	if cam then
+		cam.CameraType = prevCamType
+	end
+	TweenService:Create(overlay, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(titleLbl, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	TweenService:Create(subLbl, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 1 }):Play()
+	skipIntroBtn.Visible = false
+	task.wait(0.45)
+	introGui:Destroy()
+end
+
+----------------------------------------------------------------------
+-- 2. Tutorial Yes / No Confirmation Popup
+----------------------------------------------------------------------
+local function askTutorialYesNo(): boolean
+	local promptGui = Instance.new("ScreenGui")
+	promptGui.Name = "TutorialPromptHUD"
+	promptGui.ResetOnSpawn = false
+	promptGui.IgnoreGuiInset = true
+	promptGui.DisplayOrder = 35
+	promptGui.Parent = playerGui
+
+	local backdrop = Instance.new("Frame")
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+	backdrop.BackgroundTransparency = 0.45
+	backdrop.BorderSizePixel = 0
+	backdrop.Parent = promptGui
+
+	local modal = Instance.new("Frame")
+	modal.AnchorPoint = Vector2.new(0.5, 0.5)
+	modal.Position = UDim2.fromScale(0.5, 0.5)
+	modal.Size = UDim2.fromOffset(440, 240)
+	modal.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	modal.BorderSizePixel = 0
+	modal.Parent = backdrop
+	addCorner(modal, 20)
+	addStroke(modal, Color3.fromRGB(55, 205, 255), 2.6)
+
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.78
+	sc.Parent = modal
+	TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.fromOffset(20, 18)
+	title.Size = UDim2.new(1, -40, 0, 38)
+	title.Font = Enum.Font.FredokaOne
+	title.Text = "⛏ START GUIDED TUTORIAL?"
+	title.TextScaled = true
+	title.TextColor3 = Color3.fromRGB(255, 215, 65)
+	title.Parent = modal
+
+	local desc = Instance.new("TextLabel")
+	desc.BackgroundTransparency = 1
+	desc.Position = UDim2.fromOffset(24, 66)
+	desc.Size = UDim2.new(1, -48, 0, 74)
+	desc.Font = Enum.Font.GothamBold
+	desc.Text = "Want a quick 5-step guide with a glowing path showing how to Dig, Sell, Upgrade Gear, Fly your Jetpack & Hatch Pets?\n🎁 Completion Bonus: +150 Coins & +5 💎 Diamonds!"
+	desc.TextWrapped = true
+	desc.TextSize = 14
+	desc.TextColor3 = Color3.fromRGB(225, 235, 250)
+	desc.Parent = modal
+
+	local yesBtn = Instance.new("TextButton")
+	yesBtn.AnchorPoint = Vector2.new(0, 1)
+	yesBtn.Position = UDim2.new(0, 22, 1, -20)
+	yesBtn.Size = UDim2.new(0.47, -14, 0, 48)
+	yesBtn.BackgroundColor3 = Color3.fromRGB(55, 215, 110)
+	yesBtn.BorderSizePixel = 0
+	yesBtn.Font = Enum.Font.FredokaOne
+	yesBtn.Text = "✅ YES — GUIDE ME!"
+	yesBtn.TextSize = 17
+	yesBtn.TextColor3 = Color3.new(1, 1, 1)
+	yesBtn.Parent = modal
+	addCorner(yesBtn, 12)
+
+	local noBtn = Instance.new("TextButton")
+	noBtn.AnchorPoint = Vector2.new(1, 1)
+	noBtn.Position = UDim2.new(1, -22, 1, -20)
+	noBtn.Size = UDim2.new(0.47, -14, 0, 48)
+	noBtn.BackgroundColor3 = Color3.fromRGB(68, 46, 58)
+	noBtn.BorderSizePixel = 0
+	noBtn.Font = Enum.Font.FredokaOne
+	noBtn.Text = "✖ NO — SKIP"
+	noBtn.TextSize = 17
+	noBtn.TextColor3 = Color3.fromRGB(255, 210, 215)
+	noBtn.Parent = modal
+	addCorner(noBtn, 12)
+
+	local choice: boolean? = nil
+	yesBtn.MouseButton1Click:Connect(function()
+		playChime(1.45, 0.6)
+		choice = true
+	end)
+	noBtn.MouseButton1Click:Connect(function()
+		playChime(0.85, 0.4)
+		choice = false
+	end)
+
+	while choice == nil do
+		task.wait(0.05)
+	end
+	promptGui:Destroy()
+	return choice == true
+end
+
+----------------------------------------------------------------------
+-- 3. Main Flow: Intro -> Yes/No Prompt -> 5-Step Guided Tutorial
+----------------------------------------------------------------------
 task.spawn(function()
 	local deadline = os.clock() + 8
 	while player:GetAttribute("DataLoaded") ~= true and os.clock() < deadline do
 		task.wait(0.1)
 	end
+
+	-- Always play the sleek cinematic intro on join
+	playIntroAnimation()
+
 	if player:GetAttribute("TutorialCompleted") == true then
 		return
 	end
 
-	----------------------------------------------------------------------
-	-- Tutorial UI Banner (Top-Center below Timer, with always-visible SKIP)
-	----------------------------------------------------------------------
+	local wantsTutorial = askTutorialYesNo()
+	if not wantsTutorial then
+		CompleteTutorial:FireServer(true)
+		return
+	end
+
 	local tutGui = Instance.new("ScreenGui")
 	tutGui.Name = "TutorialHUD"
 	tutGui.ResetOnSpawn = false
 	tutGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	tutGui.DisplayOrder = 5
+	tutGui.DisplayOrder = 14
 	tutGui.Parent = playerGui
 
 	local card = Instance.new("Frame")
@@ -45,13 +288,8 @@ task.spawn(function()
 	card.BackgroundTransparency = 0.06
 	card.BorderSizePixel = 0
 	card.Parent = tutGui
-	local cc = Instance.new("UICorner")
-	cc.CornerRadius = UDim.new(0, 14)
-	cc.Parent = card
-	local st = Instance.new("UIStroke")
-	st.Color = Color3.fromRGB(55, 205, 255)
-	st.Thickness = 2
-	st.Parent = card
+	addCorner(card, 14)
+	local st = addStroke(card, Color3.fromRGB(55, 205, 255), 2)
 
 	local stepLbl = Instance.new("TextLabel")
 	stepLbl.BackgroundTransparency = 1
@@ -87,13 +325,9 @@ task.spawn(function()
 	skipBtn.TextSize = 12
 	skipBtn.TextColor3 = Color3.fromRGB(255, 210, 215)
 	skipBtn.Parent = card
-	local sc = Instance.new("UICorner")
-	sc.CornerRadius = UDim.new(0, 9)
-	sc.Parent = skipBtn
+	addCorner(skipBtn, 9)
 
-	----------------------------------------------------------------------
 	-- Glowing 3D Directional Beam Guide
-	----------------------------------------------------------------------
 	local targetPart = Instance.new("Part")
 	targetPart.Name = "TutorialBeacon"
 	targetPart.Anchored = true
@@ -135,16 +369,6 @@ task.spawn(function()
 	end
 	local charConn = player.CharacterAdded:Connect(attachToChar)
 
-	local function playChime(pitch: number)
-		local s = Instance.new("Sound")
-		s.SoundId = Config.Sounds.CashSound
-		s.Volume = 0.75
-		s.PlaybackSpeed = pitch
-		s.Parent = SoundService
-		s:Play()
-		Debris:AddItem(s, 2.5)
-	end
-
 	local finished = false
 	local hbConn: RBXScriptConnection? = nil
 
@@ -170,16 +394,14 @@ task.spawn(function()
 		cleanup()
 	end)
 
-	----------------------------------------------------------------------
-	-- 5 Guided Steps on Hub Island 1
-	----------------------------------------------------------------------
+	-- 5 Guided Steps synced to the Phase 7+ Branching Hub coordinates
 	local hubOrigin = Config.Worlds[1].Origin
 	local STEPS = {
 		{ Text = "Hold Left-Click in the pit to dig 5 blocks!", Target = hubOrigin + Vector3.new(0, 3, 0) },
-		{ Text = "Walk onto the glowing green SELL ZONE to cash in!", Target = hubOrigin + Vector3.new(-38, 3, -76) },
-		{ Text = "Visit the SHOVELS booth to preview or buy an upgrade!", Target = hubOrigin + Vector3.new(-90, 3, -114) },
-		{ Text = "Hold SPACE in mid-air (or tap BOOST) to try your Jetpack!", Target = hubOrigin + Vector3.new(0, 14, -76) },
-		{ Text = "Walk to the Egg Pedestal to hatch a Pet & place it on your Land!", Target = hubOrigin + Vector3.new(98, 3, 24) },
+		{ Text = "Walk onto the glowing green SELL ZONE to cash in!", Target = hubOrigin + Vector3.new(-32, 3, -74) },
+		{ Text = "Visit the SHOVELS booth on the Left Branch to upgrade!", Target = hubOrigin + Vector3.new(-42, 3, -108) },
+		{ Text = "Hold SPACE in mid-air (or tap BOOST) to try your Jetpack!", Target = hubOrigin + Vector3.new(0, 14, -84) },
+		{ Text = "Head Right to the Egg Pedestal to hatch a Pet!", Target = hubOrigin + Vector3.new(102, 3, 16) },
 	}
 
 	local step = 1
@@ -202,12 +424,12 @@ task.spawn(function()
 	updateStepUI()
 
 	local function advanceStep()
-		playChime(1.4 + step * 0.12)
+		playChime(1.4 + step * 0.12, 0.6)
 		step += 1
 		if step > #STEPS then
 			CompleteTutorial:FireServer(false)
 			stepLbl.Text = "TUTORIAL COMPLETE!"
-			msgLbl.Text = "Reward: +$150 Cash & +5 Diamonds!"
+			msgLbl.Text = "Reward: +150 Coins & +5 Diamonds!"
 			st.Color = Color3.fromRGB(65, 225, 115)
 			beam.Enabled = false
 			skipBtn.Visible = false
@@ -218,16 +440,6 @@ task.spawn(function()
 			startCash = (cashVal :: any).Value
 		end
 		updateStepUI()
-		TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.fromOffset(482, 68),
-		}):Play()
-		task.delay(0.18, function()
-			if not finished then
-				TweenService:Create(card, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-					Size = UDim2.fromOffset(470, 64),
-				}):Play()
-			end
-		end)
 	end
 
 	hbConn = RunService.Heartbeat:Connect(function()
@@ -252,9 +464,9 @@ task.spawn(function()
 				advanceStep()
 			end
 		elseif step == 3 then
-			local ownedShovel = player:GetAttribute("OwnedShovelLevel")
-			if (typeof(ownedShovel) == "number" and ownedShovel >= 2)
-				or (root and root:IsA("BasePart") and (root.Position - STEPS[3].Target).Magnitude < 16) then
+			local sh = player:GetAttribute("OwnedShovelLevel")
+			local nearShop = root and root:IsA("BasePart") and (root.Position - STEPS[3].Target).Magnitude < 16
+			if (typeof(sh) == "number" and sh >= 2) or nearShop then
 				advanceStep()
 			end
 		elseif step == 4 then
@@ -262,9 +474,9 @@ task.spawn(function()
 				advanceStep()
 			end
 		elseif step == 5 then
-			local petsJson = player:GetAttribute("OwnedPetsJson")
-			if (typeof(petsJson) == "string" and #petsJson > 5)
-				or (root and root:IsA("BasePart") and (root.Position - STEPS[5].Target).Magnitude < 14) then
+			local pets = player:GetAttribute("OwnedPetsJson")
+			local nearEgg = root and root:IsA("BasePart") and (root.Position - STEPS[5].Target).Magnitude < 16
+			if (typeof(pets) == "string" and #pets > 4) or nearEgg then
 				advanceStep()
 			end
 		end

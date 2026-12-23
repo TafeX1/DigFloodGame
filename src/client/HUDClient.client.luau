@@ -832,8 +832,8 @@ end
 --    (Shovels | Packs | Jetpacks | Upgrades | Skins | Boosts)
 ----------------------------------------------------------------------
 local shopBackdrop, shopModal, shopModalScale, shopModalStroke, shopCloseBtn =
-	makeModalShell("ShopModal", "ISLAND SHOP SHOWCASE", COLOR_CYAN, 1120, 660)
-shopModal.Size = UDim2.new(0.94, 0, 0.88, 0)
+	makeModalShell("ShopModal", "ISLAND SHOP SHOWCASE  •  BUY THIS ITEM?", COLOR_CYAN, 1600, 920)
+shopModal.Size = UDim2.new(0.97, 0, 0.94, 0)
 
 local shopCashLbl = Instance.new("TextLabel")
 shopCashLbl.BackgroundTransparency = 1
@@ -919,28 +919,28 @@ shopStatusLabel.TextColor3 = COLOR_MUTED
 shopStatusLabel.ZIndex = 12
 shopStatusLabel.Parent = shopModal
 
--- Large Live 3D Showcase Stage (center-right stage for Shovels, Packs, Jetpacks & Skins)
+-- Full-Height Center-Right Live 3D Carousel Showcase Stage (takes 58% width for dramatic full-screen item browsing!)
 local previewPanel = Instance.new("Frame")
 previewPanel.Name = "Preview3DPanel"
 previewPanel.AnchorPoint = Vector2.new(1, 0)
 previewPanel.Position = UDim2.new(1, -16, 0, 96)
-previewPanel.Size = UDim2.new(0, 380, 1, -134)
+previewPanel.Size = UDim2.new(0.58, -12, 1, -134)
 previewPanel.BackgroundColor3 = BG_CARD
 previewPanel.BorderSizePixel = 0
 previewPanel.Visible = false
 previewPanel.ZIndex = 12
 previewPanel.Parent = shopModal
 addCorner(previewPanel, 16)
-local previewStroke = addStroke(previewPanel, COLOR_CYAN, 2.2, 0.2)
+local previewStroke = addStroke(previewPanel, COLOR_CYAN, 2.4, 0.15)
 
 local previewHeader = Instance.new("TextLabel")
 previewHeader.BackgroundTransparency = 1
 previewHeader.Position = UDim2.fromOffset(12, 8)
-previewHeader.Size = UDim2.new(1, -24, 0, 18)
-previewHeader.Font = Enum.Font.GothamBold
-previewHeader.Text = "LIVE 3D SHOWCASE  (Use < / > or Arrow Keys)"
-previewHeader.TextSize = 11
-previewHeader.TextColor3 = COLOR_MUTED
+previewHeader.Size = UDim2.new(1, -24, 0, 20)
+previewHeader.Font = Enum.Font.FredokaOne
+previewHeader.Text = "✨ WANT TO BUY THIS ITEM?   (Click ◀ PREV / NEXT ▶ or Arrow Keys)"
+previewHeader.TextSize = 13
+previewHeader.TextColor3 = COLOR_GOLD
 previewHeader.ZIndex = 13
 previewHeader.Parent = previewPanel
 
@@ -1130,24 +1130,32 @@ end
 local function buildShovelPreview(level: number, bladeColor: Color3, accentColor: Color3, mat: Enum.Material, neon: boolean)
 	clearPreviewModel()
 	local m = Instance.new("Model")
-	local center = makePrevPart(m, Vector3.new(0.28, 3.6, 0.28), CFrame.new(0, 0, 0), Color3.fromRGB(85, 62, 42), Enum.Material.Wood, nil)
-	makePrevPart(m, Vector3.new(0.36, 1.1, 0.36), CFrame.new(0, -1.1, 0), Color3.fromRGB(38, 42, 54), Enum.Material.Fabric, nil)
-	makePrevPart(m, Vector3.new(1.1, 0.32, 0.38), CFrame.new(0, 1.05, 0), accentColor, neon and Enum.Material.Neon or Enum.Material.Metal, nil)
+	local center = makePrevPart(m, Vector3.new(0.28, 3.6, 0.28), CFrame.new(0, 0, 0), Color3.fromRGB(95, 68, 44), Enum.Material.Wood, nil)
+	makePrevPart(m, Vector3.new(0.36, 1.1, 0.36), CFrame.new(0, -1.0, 0), Color3.fromRGB(36, 40, 52), Enum.Material.Fabric, nil)
+	-- D-Handle Grip at bottom
+	makePrevPart(m, Vector3.new(0.16, 0.55, 0.16), CFrame.new(-0.28, -1.95, 0) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(95, 68, 44), Enum.Material.Wood, nil)
+	makePrevPart(m, Vector3.new(0.16, 0.55, 0.16), CFrame.new(0.28, -1.95, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(95, 68, 44), Enum.Material.Wood, nil)
+	makePrevPart(m, Vector3.new(0.78, 0.2, 0.2), CFrame.new(0, -2.2, 0), accentColor, neon and Enum.Material.Neon or Enum.Material.Metal, nil)
+	-- Ferrule & Shoulder Guard
+	makePrevPart(m, Vector3.new(1.25, 0.32, 0.38), CFrame.new(0, 1.15, 0), accentColor, neon and Enum.Material.Neon or Enum.Material.Metal, nil)
 	if level >= 5 then
-		-- Laser / Plasma Drill head
-		makePrevPart(m, Vector3.new(1.1, 1.2, 1.1), CFrame.new(0, 1.65, 0), Color3.fromRGB(30, 34, 48), Enum.Material.Metal, nil)
-		makePrevPart(m, Vector3.new(1.25, 0.3, 1.25), CFrame.new(0, 2.2, 0) * CFrame.Angles(0, math.rad(45), 0), bladeColor, Enum.Material.Neon, nil)
-		makePrevPart(m, Vector3.new(0.85, 0.3, 0.85), CFrame.new(0, 2.55, 0), accentColor, Enum.Material.Neon, nil)
-		makePrevPart(m, Vector3.new(0.4, 0.8, 0.4), CFrame.new(0, 3.0, 0), accentColor, Enum.Material.Neon, nil)
+		-- Turbo Plasma / Laser Drill head
+		makePrevPart(m, Vector3.new(1.15, 1.25, 1.15), CFrame.new(0, 1.75, 0), Color3.fromRGB(26, 30, 44), Enum.Material.Metal, nil)
+		makePrevPart(m, Vector3.new(1.32, 0.28, 1.32), CFrame.new(0, 2.32, 0) * CFrame.Angles(0, math.rad(45), 0), bladeColor, Enum.Material.Neon, nil)
+		makePrevPart(m, Vector3.new(0.92, 0.28, 0.92), CFrame.new(0, 2.68, 0), accentColor, Enum.Material.Neon, nil)
+		makePrevPart(m, Vector3.new(0.42, 0.9, 0.42), CFrame.new(0, 3.18, 0), accentColor, Enum.Material.Neon, nil)
 	else
-		-- Sculpted shovel blade
-		makePrevPart(m, Vector3.new(1.6, 1.65, 0.22), CFrame.new(0, 1.95, 0), bladeColor, mat, nil)
-		makePrevPart(m, Vector3.new(1.1, 0.55, 0.2), CFrame.new(0, 2.95, 0), accentColor, neon and Enum.Material.Neon or mat, nil)
+		-- Sculpted multi-part shovel blade with angled flanges & spine
+		makePrevPart(m, Vector3.new(1.55, 1.65, 0.22), CFrame.new(0, 2.05, 0), bladeColor, mat, nil)
+		makePrevPart(m, Vector3.new(0.26, 1.4, 0.28), CFrame.new(-0.78, 1.98, 0.06) * CFrame.Angles(0, math.rad(16), 0), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), mat, nil)
+		makePrevPart(m, Vector3.new(0.26, 1.4, 0.28), CFrame.new(0.78, 1.98, 0.06) * CFrame.Angles(0, math.rad(-16), 0), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), mat, nil)
+		makePrevPart(m, Vector3.new(0.32, 1.35, 0.32), CFrame.new(0, 1.92, -0.05), accentColor, neon and Enum.Material.Neon or Enum.Material.Metal, nil)
+		makePrevPart(m, Vector3.new(1.08, 0.58, 0.2), CFrame.new(0, 3.02, 0), accentColor, neon and Enum.Material.Neon or mat, nil)
 	end
 	m.PrimaryPart = center
 	m.Parent = previewWorld
 	previewModel = m
-	previewCam.CFrame = CFrame.lookAt(Vector3.new(0, 1.2, 7.6), Vector3.new(0, 0.8, 0))
+	previewCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.9, 8.2), Vector3.new(0, 0.5, 0))
 end
 
 local function buildJetpackPreview(frameColor: Color3, flameColor: Color3, coreColor: Color3)
@@ -1393,6 +1401,17 @@ local function stepPreview(delta: number)
 		nextIdx = 1
 	end
 	showPreviewForTab(activeTab, nextIdx)
+	-- Smooth carousel pop animation when stepping Next/Prev!
+	local sc = viewport:FindFirstChildOfClass("UIScale")
+	if not sc then
+		sc = Instance.new("UIScale")
+		sc.Parent = viewport
+	end
+	if sc then
+		sc.Scale = 0.86
+		TweenService:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	end
+	play2D(Config.Sounds.ShopBuy, 0.35, delta > 0 and 1.35 or 1.05)
 end
 
 prevItemBtn.MouseButton1Click:Connect(function()
@@ -2181,7 +2200,7 @@ local function selectTab(tabName: string, focusWorldId: number?)
 	for key, page in tabPages do
 		page.Visible = (key == tabName)
 		if key == "Shovels" or key == "Backpacks" or key == "Jetpacks" or key == "Skins" then
-			page.Size = UDim2.new(1, -412, 1, -134)
+			page.Size = UDim2.new(0.42, -28, 1, -134)
 		else
 			page.Size = UDim2.new(1, -32, 1, -134)
 		end

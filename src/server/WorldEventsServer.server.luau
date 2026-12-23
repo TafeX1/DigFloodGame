@@ -182,47 +182,104 @@ local function spawnBossOnWorld(folder: Folder, worldId: number)
 	local origin = wDef.Origin
 	local centerPos = origin + Vector3.new(0, SURFACE + 5.5, 0)
 
-	-- Central Leviathan Core crystal
+	-- Sculpted Dramatic Leviathan Core Crystal + Dual Tilted Gyro Rings + Energy Spires
 	local core = Instance.new("Part")
 	core.Name = "LeviathanCore_W" .. tostring(worldId)
 	core.Anchored = true
 	core.CanCollide = false
 	core.Shape = Enum.PartType.Ball
-	core.Size = Vector3.new(10, 10, 10)
-	core.Position = centerPos + Vector3.new(0, 3.5, 0)
-	core.Color = wDef.AccentColor:Lerp(Color3.fromRGB(145, 55, 255), 0.45)
+	core.Size = Vector3.new(11, 11, 11)
+	core.Position = centerPos + Vector3.new(0, 4.5, 0)
+	core.Color = wDef.AccentColor:Lerp(Color3.fromRGB(155, 50, 255), 0.5)
 	core.Material = Enum.Material.Neon
 	core.Parent = folder
 
-	local ring = Instance.new("Part")
-	ring.Name = "CoreHalo_W" .. tostring(worldId)
-	ring.Anchored = true
-	ring.CanCollide = false
-	ring.Size = Vector3.new(16, 1.2, 16)
-	ring.Position = centerPos + Vector3.new(0, 3.5, 0)
-	ring.Color = Color3.fromRGB(55, 225, 255)
-	ring.Material = Enum.Material.Neon
-	ring.Transparency = 0.25
-	ring.Parent = folder
+	local coreAtt = Instance.new("Attachment")
+	coreAtt.Parent = core
 
-	-- 6 Layered Breakable Crystal Shield Nodes around the Core
+	local coreLight = Instance.new("PointLight")
+	coreLight.Color = Color3.fromRGB(165, 85, 255)
+	coreLight.Range = 45
+	coreLight.Brightness = 3.0
+	coreLight.Parent = core
+
+	local coreSparks = Instance.new("ParticleEmitter")
+	coreSparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	coreSparks.Color = ColorSequence.new(Color3.fromRGB(70, 235, 255), Color3.fromRGB(215, 75, 255))
+	coreSparks.LightEmission = 1
+	coreSparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+	coreSparks.Lifetime = NumberRange.new(0.6, 1.2)
+	coreSparks.Speed = NumberRange.new(6, 14)
+	coreSparks.SpreadAngle = Vector2.new(180, 180)
+	coreSparks.Rate = 26
+	coreSparks.Parent = core
+
+	-- Dual tilted glowing Gyro Rings & vertical crystal spires
+	for rIdx = 1, 2 do
+		local ring = Instance.new("Part")
+		ring.Name = "CoreGyro_" .. tostring(rIdx)
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.Size = Vector3.new(19, 1.1, 19)
+		ring.CFrame = CFrame.new(core.Position) * CFrame.Angles(math.rad(rIdx == 1 and 28 or -28), math.rad(rIdx * 45), math.rad(rIdx == 1 and 18 or -18))
+		ring.Color = rIdx == 1 and Color3.fromRGB(55, 225, 255) or Color3.fromRGB(255, 75, 210)
+		ring.Material = Enum.Material.Neon
+		ring.Transparency = 0.22
+		ring.Parent = folder
+	end
+	for _, sy in { -8.5, 8.5 } do
+		local spire = Instance.new("Part")
+		spire.Name = "CoreSpire"
+		spire.Anchored = true
+		spire.CanCollide = false
+		spire.Size = Vector3.new(3.2, 7.5, 3.2)
+		spire.CFrame = CFrame.new(core.Position + Vector3.new(0, sy, 0)) * CFrame.Angles(0, math.rad(45), 0)
+		spire.Color = Color3.fromRGB(40, 24, 68)
+		spire.Material = Enum.Material.Basalt
+		spire.Parent = folder
+	end
+
+	-- 6 Sculpted Crystal Shield Nodes linked to the Core via glowing Energy Beams!
 	local nodeHP = math.max(18, math.round(24 * wDef.HPMult))
-	local radius = 13.5
+	local radius = 14.5
 	for i = 1, EVT.BossNodeCount do
 		local angle = (i / EVT.BossNodeCount) * math.pi * 2
-		local nPos = centerPos + Vector3.new(math.cos(angle) * radius, (i % 2 == 0) and 2.5 or 0.5, math.sin(angle) * radius)
+		local nPos = centerPos + Vector3.new(math.cos(angle) * radius, (i % 2 == 0) and 3.0 or 1.2, math.sin(angle) * radius)
 
 		local node = Instance.new("Part")
 		node.Name = string.format("BossNode_W%d_%d", worldId, i)
 		node.Anchored = true
 		node.CanCollide = true
-		node.Size = Vector3.new(4.8, 6.2, 4.8)
-		node.CFrame = CFrame.new(nPos) * CFrame.Angles(0, angle, math.rad(12))
+		node.Size = Vector3.new(4.6, 6.8, 4.6)
+		node.CFrame = CFrame.new(nPos) * CFrame.Angles(0, angle + math.rad(45), math.rad(14))
 		node.Color = Color3.fromRGB(65, 225, 255):Lerp(wDef.AccentColor, 0.35)
 		node.Material = Enum.Material.Neon
 		node:SetAttribute("BossNode", true)
 		node:SetAttribute("WorldId", worldId)
 		node.Parent = folder
+
+		-- Top crystal cap & energy beam tether into the Leviathan Core
+		local cap = Instance.new("Part")
+		cap.Name = "NodeCap"
+		cap.Anchored = true
+		cap.CanCollide = false
+		cap.Size = Vector3.new(2.8, 2.8, 2.8)
+		cap.CFrame = node.CFrame * CFrame.new(0, 4.2, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45))
+		cap.Color = Color3.new(1, 1, 1):Lerp(node.Color, 0.35)
+		cap.Material = Enum.Material.Neon
+		cap.Parent = node
+
+		local nodeAtt = Instance.new("Attachment")
+		nodeAtt.Parent = node
+		local tether = Instance.new("Beam")
+		tether.Attachment0 = nodeAtt
+		tether.Attachment1 = coreAtt
+		tether.Color = ColorSequence.new(node.Color, Color3.fromRGB(255, 75, 210))
+		tether.Width0 = 0.75
+		tether.Width1 = 1.25
+		tether.LightEmission = 1
+		tether.FaceCamera = true
+		tether.Parent = node
 
 		local hl = Instance.new("Highlight")
 		hl.FillColor = Color3.fromRGB(120, 240, 255)

@@ -400,53 +400,54 @@ local function buildShovelTool(level: number, skinId: string): Tool
 
 	local tipZ = -(handleLen * 0.5)
 	local backZ = handleLen * 0.5
+	local subTier = shovel.SubTier or math.clamp(level, 1, 5)
+	local collarCol = (useSkin or subTier >= 3) and accentColor or Color3.fromRGB(95, 102, 115)
+	local collarMat = (useSkin and skin.NeonAccent or subTier >= 4) and Enum.Material.Neon or Enum.Material.Metal
 
+	-- D-Handle Grip + Ribbed Leather Wrap + Collar Ferrule
 	makeToolPart("GripWrap", Vector3.new(0.38, 0.38, 1.35), gripColor, Enum.Material.Fabric, handle.CFrame * CFrame.new(0, 0, backZ - 0.85), tool, handle)
-	makeToolPart("Pommel", Vector3.new(0.46, 0.46, 0.32), (useSkin or level >= 4) and accentColor or Color3.fromRGB(85, 90, 100), (useSkin and skin.NeonAccent or level >= 5) and Enum.Material.Neon or Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, backZ + 0.08), tool, handle)
+	makeToolPart("GripRing1", Vector3.new(0.42, 0.42, 0.14), collarCol, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, backZ - 0.25), tool, handle)
+	makeToolPart("GripRing2", Vector3.new(0.42, 0.42, 0.14), collarCol, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, backZ - 1.45), tool, handle)
+	makeToolPart("DHandleL", Vector3.new(0.16, 0.16, 0.65), handleColor, handleMat, handle.CFrame * CFrame.new(-0.32, 0, backZ + 0.25) * CFrame.Angles(0, math.rad(-18), 0), tool, handle)
+	makeToolPart("DHandleR", Vector3.new(0.16, 0.16, 0.65), handleColor, handleMat, handle.CFrame * CFrame.new(0.32, 0, backZ + 0.25) * CFrame.Angles(0, math.rad(18), 0), tool, handle)
+	makeToolPart("DHandleBar", Vector3.new(0.86, 0.22, 0.22), collarCol, collarMat, handle.CFrame * CFrame.new(0, 0, backZ + 0.56), tool, handle)
+	makeToolPart("Ferrule", Vector3.new(0.46, 0.46, 0.45), collarCol, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ + 0.12), tool, handle)
 
 	local primaryHead: BasePart
-	if level == 1 then
-		makeToolPart("Band", Vector3.new(0.42, 0.42, 0.3), useSkin and accentColor or Color3.fromRGB(85, 85, 90), Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ + 0.05), tool, handle)
-		primaryHead = makeToolPart("Head", Vector3.new(1.35, 0.18, 1.45), bladeColor, useSkin and skin.Material or Enum.Material.WoodPlanks, handle.CFrame * CFrame.new(0, -0.06, tipZ - 0.72) * CFrame.Angles(math.rad(-6), 0, 0), tool, handle)
-		makeToolPart("SideL", Vector3.new(0.14, 0.34, 1.35), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), useSkin and skin.Material or Enum.Material.Wood, handle.CFrame * CFrame.new(-0.65, 0.06, tipZ - 0.68), tool, handle)
-		makeToolPart("SideR", Vector3.new(0.14, 0.34, 1.35), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), useSkin and skin.Material or Enum.Material.Wood, handle.CFrame * CFrame.new(0.65, 0.06, tipZ - 0.68), tool, handle)
-		addSwingTrail(primaryHead, useSkin and accentColor or Color3.fromRGB(220, 195, 160), 1.1)
-	elseif level == 2 then
-		makeToolPart("Guard", Vector3.new(0.95, 0.46, 0.35), useSkin and accentColor or Color3.fromRGB(95, 98, 105), Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ + 0.02), tool, handle)
-		primaryHead = makeToolPart("Head", Vector3.new(1.55, 0.24, 1.6), bladeColor, useSkin and skin.Material or Enum.Material.Slate, handle.CFrame * CFrame.new(0, -0.05, tipZ - 0.8) * CFrame.Angles(math.rad(-7), 0, 0), tool, handle)
-		makeToolPart("BevelTip", Vector3.new(1.1, 0.18, 0.55), accentColor, useSkin and skin.Material or Enum.Material.Cobblestone, handle.CFrame * CFrame.new(0, -0.13, tipZ - 1.72) * CFrame.Angles(math.rad(-7), 0, 0), tool, handle)
-		addSwingTrail(primaryHead, useSkin and accentColor or Color3.fromRGB(190, 195, 205), 1.3)
-	elseif level == 3 then
-		makeToolPart("Guard", Vector3.new(1.2, 0.42, 0.4), accentColor, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ), tool, handle)
-		primaryHead = makeToolPart("Head", Vector3.new(1.72, 0.22, 1.75), bladeColor, useSkin and skin.Material or Enum.Material.Metal, handle.CFrame * CFrame.new(0, -0.05, tipZ - 0.9) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		makeToolPart("Spine", Vector3.new(0.32, 0.36, 1.4), accentColor, (useSkin and skin.NeonAccent) and Enum.Material.Neon or Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0.06, tipZ - 0.72) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		makeToolPart("Tip", Vector3.new(1.12, 0.18, 0.65), accentColor, useSkin and skin.Material or Enum.Material.Metal, handle.CFrame * CFrame.new(0, -0.16, tipZ - 1.95) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		addSwingTrail(primaryHead, useSkin and accentColor or Color3.fromRGB(220, 235, 255), 1.5)
-	elseif level == 4 then
-		makeToolPart("Ring1", Vector3.new(0.46, 0.46, 0.22), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ + 0.65), tool, handle)
-		makeToolPart("Guard", Vector3.new(1.45, 0.48, 0.45), bladeColor, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ), tool, handle)
-		primaryHead = makeToolPart("Head", Vector3.new(1.9, 0.24, 1.95), bladeColor, useSkin and skin.Material or Enum.Material.Foil, handle.CFrame * CFrame.new(0, -0.06, tipZ - 1.0) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		makeToolPart("Spine", Vector3.new(0.38, 0.38, 1.55), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0.08, tipZ - 0.85) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		local edge = makeToolPart("NeonEdge", Vector3.new(1.5, 0.16, 0.65), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, -0.18, tipZ - 2.1) * CFrame.Angles(math.rad(-8), 0, 0), tool, handle)
-		addSwingTrail(edge, bladeColor, 1.8)
+	if subTier >= 5 then
+		-- High-Tier Turbo Plasma / Laser Drill Head
+		makeToolPart("Guard", Vector3.new(1.35, 0.55, 0.36), collarCol, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ - 0.08), tool, handle)
+		makeToolPart("Chassis", Vector3.new(1.15, 1.15, 1.45), Color3.fromRGB(24, 28, 40), Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ - 0.72), tool, handle)
+		makeToolPart("CoreStripL", Vector3.new(0.22, 0.28, 1.25), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(-0.56, 0, tipZ - 0.72), tool, handle)
+		makeToolPart("CoreStripR", Vector3.new(0.22, 0.28, 1.25), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0.56, 0, tipZ - 0.72), tool, handle)
+		makeToolPart("FinL", Vector3.new(0.18, 0.78, 1.3), Color3.fromRGB(48, 54, 72), Enum.Material.Metal, handle.CFrame * CFrame.new(-0.74, 0, tipZ - 0.72) * CFrame.Angles(0, 0, math.rad(18)), tool, handle)
+		makeToolPart("FinR", Vector3.new(0.18, 0.78, 1.3), Color3.fromRGB(48, 54, 72), Enum.Material.Metal, handle.CFrame * CFrame.new(0.74, 0, tipZ - 0.72) * CFrame.Angles(0, 0, math.rad(-18)), tool, handle)
+		makeToolPart("DrillRing1", Vector3.new(1.42, 1.42, 0.28), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 1.58) * CFrame.Angles(0, 0, math.rad(45)), tool, handle)
+		makeToolPart("DrillRing2", Vector3.new(1.06, 1.06, 0.28), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 2.02), tool, handle)
+		makeToolPart("DrillRing3", Vector3.new(0.72, 0.72, 0.26), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 2.42) * CFrame.Angles(0, 0, math.rad(45)), tool, handle)
+		primaryHead = makeToolPart("LaserTip", Vector3.new(0.42, 0.42, 1.15), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 2.95), tool, handle)
+		addSwingTrail(primaryHead, bladeColor, 1.7)
 	else
-		makeToolPart("Chassis", Vector3.new(1.05, 1.05, 1.45), Color3.fromRGB(26, 28, 38), Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0, tipZ - 0.55), tool, handle)
-		makeToolPart("CoreStrip", Vector3.new(1.16, 0.24, 1.2), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 0.55), tool, handle)
-		makeToolPart("FinL", Vector3.new(0.22, 0.72, 1.25), Color3.fromRGB(45, 48, 64), Enum.Material.Metal, handle.CFrame * CFrame.new(-0.68, 0, tipZ - 0.6) * CFrame.Angles(0, 0, math.rad(15)), tool, handle)
-		makeToolPart("FinR", Vector3.new(0.22, 0.72, 1.25), Color3.fromRGB(45, 48, 64), Enum.Material.Metal, handle.CFrame * CFrame.new(0.68, 0, tipZ - 0.6) * CFrame.Angles(0, 0, math.rad(-15)), tool, handle)
-		makeToolPart("LaserRing1", Vector3.new(1.38, 1.38, 0.3), bladeColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 1.4) * CFrame.Angles(0, 0, math.rad(45)), tool, handle)
-		makeToolPart("LaserRing2", Vector3.new(1.02, 1.02, 0.3), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 1.85), tool, handle)
-		makeToolPart("LaserRing3", Vector3.new(0.7, 0.7, 0.28), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 2.25) * CFrame.Angles(0, 0, math.rad(45)), tool, handle)
-		primaryHead = makeToolPart("LaserTip", Vector3.new(0.42, 0.42, 1.15), accentColor, Enum.Material.Neon, handle.CFrame * CFrame.new(0, 0, tipZ - 2.75), tool, handle)
-		addSwingTrail(primaryHead, bladeColor, 1.5)
+		-- Sculpted Multi-Part Shovel Blade (scaled & enriched across SubTiers 1..4)
+		local bScale = 0.92 + subTier * 0.12
+		local bMat = useSkin and skin.Material or (subTier == 1 and Enum.Material.WoodPlanks or (subTier == 2 and Enum.Material.Slate or (subTier == 3 and Enum.Material.Metal or Enum.Material.Foil)))
+		local edgeMat = (subTier >= 4 or (useSkin and skin.NeonAccent)) and Enum.Material.Neon or Enum.Material.Metal
+
+		makeToolPart("ShoulderGuard", Vector3.new(1.38 * bScale, 0.34, 0.36), collarCol, Enum.Material.Metal, handle.CFrame * CFrame.new(0, 0.04, tipZ - 0.08), tool, handle)
+		primaryHead = makeToolPart("BladeCore", Vector3.new(1.45 * bScale, 0.2, 1.55 * bScale), bladeColor, bMat, handle.CFrame * CFrame.new(0, -0.06, tipZ - 0.85 * bScale) * CFrame.Angles(math.rad(-7), 0, 0), tool, handle)
+		makeToolPart("BladeFlangeL", Vector3.new(0.24 * bScale, 0.28, 1.35 * bScale), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), bMat, handle.CFrame * CFrame.new(-0.74 * bScale, 0.02, tipZ - 0.78 * bScale) * CFrame.Angles(math.rad(-7), 0, math.rad(18)), tool, handle)
+		makeToolPart("BladeFlangeR", Vector3.new(0.24 * bScale, 0.28, 1.35 * bScale), bladeColor:Lerp(Color3.new(0, 0, 0), 0.12), bMat, handle.CFrame * CFrame.new(0.74 * bScale, 0.02, tipZ - 0.78 * bScale) * CFrame.Angles(math.rad(-7), 0, math.rad(-18)), tool, handle)
+		makeToolPart("CenterSpine", Vector3.new(0.32, 0.32, 1.25 * bScale), accentColor, edgeMat, handle.CFrame * CFrame.new(0, 0.06, tipZ - 0.7 * bScale) * CFrame.Angles(math.rad(-7), 0, 0), tool, handle)
+		local tip = makeToolPart("BevelTip", Vector3.new(1.02 * bScale, 0.16, 0.62 * bScale), accentColor, edgeMat, handle.CFrame * CFrame.new(0, -0.18, tipZ - 1.75 * bScale) * CFrame.Angles(math.rad(-7), 0, 0), tool, handle)
+		addSwingTrail(tip, useSkin and accentColor or bladeColor, 1.2 + subTier * 0.2)
 	end
 
-	-- Glow & Sparkles on Tier 4/5 OR any Neon skin
-	if level >= 4 or (useSkin and skin.NeonAccent) then
+	-- Glow & Sparkles on SubTier 4/5 OR any Neon skin
+	if subTier >= 4 or (useSkin and skin.NeonAccent) then
 		local light = Instance.new("PointLight")
 		light.Color = bladeColor
-		light.Range = level >= 5 and 18 or 12
-		light.Brightness = level >= 5 and 2.5 or 1.7
+		light.Range = subTier >= 5 and 18 or 12
+		light.Brightness = subTier >= 5 and 2.5 or 1.6
 		light.Parent = primaryHead
 
 		local sparkles = Instance.new("ParticleEmitter")
@@ -454,12 +455,12 @@ local function buildShovelTool(level: number, skinId: string): Tool
 		sparkles.Color = ColorSequence.new(accentColor, bladeColor)
 		sparkles.LightEmission = 0.95
 		sparkles.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, level >= 5 and 0.55 or 0.38),
+			NumberSequenceKeypoint.new(0, subTier >= 5 and 0.5 or 0.35),
 			NumberSequenceKeypoint.new(1, 0),
 		})
-		sparkles.Lifetime = NumberRange.new(0.28, 0.65)
-		sparkles.Rate = level >= 5 and 22 or 12
-		sparkles.Speed = NumberRange.new(1.5, 5)
+		sparkles.Lifetime = NumberRange.new(0.25, 0.55)
+		sparkles.Rate = subTier >= 5 and 18 or 10
+		sparkles.Speed = NumberRange.new(1.5, 4.5)
 		sparkles.SpreadAngle = Vector2.new(180, 180)
 		sparkles.Parent = primaryHead
 	end
