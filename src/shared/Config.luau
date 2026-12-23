@@ -855,6 +855,24 @@ Config.Flood = {
 	WashCooldown = 1.5,
 }
 
+Config.WorldEvents = {
+	BossInterval = 180, -- Every 3 minutes (or instant via /boss / ServerStorage.TriggerLeviathanBoss)
+	BossDuration = 45,
+	BossEscapeDuration = 10,
+	BossNodeCount = 6,
+	BossHitDiamondChance = 0.08,
+	BossTopDiamonds = { 15, 10, 6 },
+	BossLastHitDiamonds = 5,
+	BossSafeBonusDiamonds = 4,
+	BossAuraSeconds = 90,
+	FaultLineInterval = 32,
+	FaultLineCountdown = 3.5,
+	FaultLineTiles = 5,
+	FloodRaceInterval = 150,
+	FloodRaceDuration = 45,
+	FloodRaceRewards = { 15, 10, 6 },
+}
+
 -- Guaranteed valid, gentle, ear-friendly built-in Studio SFX (NO impact_generic.mp3!)
 Config.Sounds = {
 	Hit = "rbxasset://sounds/action_jump_land.mp3",
@@ -933,6 +951,10 @@ Config.Remotes = {
 	RewardsSync = "RewardsSync",
 	ServerAnnouncement = "ServerAnnouncement",
 	UpdateSetting = "UpdateSetting",
+	BossState = "BossState",
+	BossHit = "BossHit",
+	FaultLineFX = "FaultLineFX",
+	FloodRaceState = "FloodRaceState",
 }
 
 ----------------------------------------------------------------------

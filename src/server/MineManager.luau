@@ -124,6 +124,7 @@ local worldGates: { BasePart } = {}
 local eggZones: { [string]: BasePart } = {}
 local landPlots: { LandPlotInfo } = {}
 local watchtowerBoards: { { Title: TextLabel, Sub: TextLabel, Beacon: BasePart } } = {}
+local watchtowerOverride = false
 local raceArena: RaceArenaInfo
 local rebirthZone: BasePart
 local leaderboardSurface: SurfaceGui
@@ -1107,7 +1108,24 @@ function MineManager.EnsureWorldPitSpawned(worldId: number)
 	end
 end
 
+function MineManager.SetWatchtowerOverride(active: boolean, title: string?, sub: string?, color: Color3?)
+	watchtowerOverride = active
+	if active and title and sub and color then
+		for _, entry in watchtowerBoards do
+			if entry.Title.Parent then
+				entry.Title.Text = title
+				entry.Title.TextColor3 = color
+				entry.Sub.Text = sub
+				entry.Beacon.Color = color
+			end
+		end
+	end
+end
+
 function MineManager.UpdateWatchtowers(title: string, sub: string, color: Color3)
+	if watchtowerOverride then
+		return
+	end
 	for _, entry in watchtowerBoards do
 		if entry.Title.Parent then
 			entry.Title.Text = title
@@ -1116,6 +1134,82 @@ function MineManager.UpdateWatchtowers(title: string, sub: string, color: Color3
 			entry.Beacon.Color = color
 		end
 	end
+end
+
+function MineManager.GetActivePitBlocks(worldId: number): { BasePart }
+	local ws = worldStates[worldId]
+	if not ws or not ws.PitSpawned then
+		return {}
+	end
+	local list: { BasePart } = {}
+	for _, part in ws.BlockParts do
+		if part.Parent then
+			table.insert(list, part)
+		end
+	end
+	return list
+end
+
+-- Collapses a cracked fault-line tile, carves 1 extra block deeper, and exposes a guaranteed Rare Vein pocket!
+function MineManager.CollapseFaultTile(part: BasePart): (Vector3?, number?)
+	local data = blockData[part]
+	if not data then
+		return nil, nil
+	end
+	local ws = worldStates[data.WorldId]
+	if not ws then
+		return nil, nil
+	end
+	local worldId = data.WorldId
+	local bx, brow, bz = data.X, data.Row, data.Z
+	local pos = part.Position
+
+	ws.MinedCells[data.Key] = true
+	ws.BlockParts[data.Key] = nil
+	blockData[part] = nil
+	part:Destroy()
+	revealNeighbors(worldId, bx, brow, bz)
+
+	-- Collapse 1 additional tile directly beneath if within bounds
+	local deepRow = brow + 1
+	if inBounds(bx, deepRow, bz) then
+		local deepKey = cellKey(bx, deepRow, bz)
+		local deepPart = ws.BlockParts[deepKey]
+		if deepPart then
+			ws.MinedCells[deepKey] = true
+			ws.BlockParts[deepKey] = nil
+			blockData[deepPart] = nil
+			deepPart:Destroy()
+			revealNeighbors(worldId, bx, deepRow, bz)
+		end
+	end
+
+	-- Upgrade the newly exposed floor tile directly underneath into a guaranteed glowing Rare Vein!
+	local veinRow = brow + 2
+	if inBounds(bx, veinRow, bz) then
+		local vKey = cellKey(bx, veinRow, bz)
+		local vPart = ws.BlockParts[vKey]
+		local vData = vPart and blockData[vPart]
+		if vPart and vData and not vData.IsLucky and not vData.IsChest then
+			vData.IsVein = true
+			vData.BaseColor = vData.Layer.Color:Lerp(Color3.fromRGB(255, 225, 85), 0.6)
+			vPart.Name = "RareVein"
+			vPart.Color = vData.BaseColor
+			vPart.Material = Enum.Material.Neon
+			vPart:SetAttribute("RareVein", true)
+			if not vPart:FindFirstChildOfClass("Highlight") then
+				local hl = Instance.new("Highlight")
+				hl.FillColor = Color3.fromRGB(255, 225, 85)
+				hl.FillTransparency = 0.72
+				hl.OutlineColor = Color3.fromRGB(255, 240, 140)
+				hl.OutlineTransparency = 0.05
+				hl.DepthMode = Enum.HighlightDepthMode.Occluded
+				hl.Parent = vPart
+			end
+		end
+	end
+
+	return pos, worldId
 end
 
 function MineManager.SetLuckyChance(chance: number)

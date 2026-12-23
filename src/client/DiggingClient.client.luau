@@ -371,10 +371,12 @@ local function tryDig(tool: Tool)
 		return
 	end
 	local part = result.Instance
-	if not part:GetAttribute("MineBlock") then
+	local isBossNode = part:GetAttribute("BossNode") == true
+	if not part:GetAttribute("MineBlock") and not isBossNode then
 		return
 	end
-	if (root.Position - part.Position).Magnitude > DIG.ClientReach then
+	local maxReach = isBossNode and (DIG.ClientReach + 12) or DIG.ClientReach
+	if (root.Position - part.Position).Magnitude > maxReach then
 		popup(result.Position, "Too far!", Color3.fromRGB(255, 220, 120), 0.7)
 		return
 	end

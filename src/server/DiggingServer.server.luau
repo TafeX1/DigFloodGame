@@ -46,6 +46,14 @@ if not gameHooks then
 end
 local GameHooksEvent = gameHooks :: BindableEvent
 
+local bossHitHook = ServerStorage:FindFirstChild("BossHitHook")
+if not bossHitHook then
+	bossHitHook = Instance.new("BindableEvent")
+	bossHitHook.Name = "BossHitHook"
+	bossHitHook.Parent = ServerStorage
+end
+local BossHitHookEvent = bossHitHook :: BindableEvent
+
 -- Dev / future Round Manager hook:  game.ServerStorage.ResetMine:Fire()
 local resetEvent = Instance.new("BindableEvent")
 resetEvent.Name = "ResetMine"
@@ -676,8 +684,12 @@ end)
 -- Digging
 ----------------------------------------------------------------------
 DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
-	-- validate payload
-	if typeof(block) ~= "Instance" or not block:IsA("BasePart") or not MineManager.IsBlock(block) then
+	-- validate payload (supports both normal MineBlocks and Leviathan Core BossNodes!)
+	if typeof(block) ~= "Instance" or not block:IsA("BasePart") then
+		return
+	end
+	local isBossNode = block:GetAttribute("BossNode") == true
+	if not isBossNode and not MineManager.IsBlock(block) then
 		return
 	end
 
@@ -711,7 +723,18 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 	if not tool or not tool:IsA("Tool") then
 		return
 	end
-	if (root.Position - block.Position).Magnitude > DIG.ServerReach then
+	local maxReach = isBossNode and (DIG.ServerReach + 16) or DIG.ServerReach
+	if (root.Position - block.Position).Magnitude > maxReach then
+		return
+	end
+
+	-- Route Leviathan Core Boss Node hits directly to WorldEventsServer
+	if isBossNode then
+		local shovel = Config.GetShovel(getShovelLevel(player))
+		local rebStat = getStat(player, "Rebirths")
+		local rebDmgMult = 1 + (rebStat and rebStat.Value or 0) * Config.Rebirth.DamagePerRebirth
+		local dmg = math.max(1, math.round(shovel.Damage * rebDmgMult))
+		BossHitHookEvent:Fire(player, block, dmg)
 		return
 	end
 
@@ -787,6 +810,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		local riskMult = isFloodFever and 2.0 or 1.0
 		local veinMult = result.IsVein and 3.0 or 1.0
 		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult * veinMult))
+		GameHooksEvent:Fire(player, "BlockValue", blockVal)
 
 		local backpackStat = getStat(player, "Backpack")
 		if backpackStat then
