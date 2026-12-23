@@ -63,6 +63,9 @@ end
 ----------------------------------------------------------------------
 local eventShake = 0
 local function triggerShake(amount: number)
+	if player:GetAttribute("LowVFX") == true then
+		return
+	end
 	eventShake = math.min(0.45, math.max(eventShake, amount))
 end
 
@@ -229,7 +232,7 @@ local function spawnBurst(pos: Vector3, color: Color3, count: number)
 	em.SpreadAngle = Vector2.new(180, 180)
 	em.Rate = 0
 	em.Parent = p
-	em:Emit(count)
+	em:Emit(player:GetAttribute("LowVFX") == true and math.max(3, math.floor(count * 0.25)) or count)
 end
 
 ----------------------------------------------------------------------

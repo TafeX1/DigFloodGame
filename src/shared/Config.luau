@@ -905,6 +905,75 @@ Config.Fever = {
 	DecaySeconds = 4.5,
 }
 
+export type ArtifactDef = {
+	Id: string,
+	Name: string,
+	Icon: string,
+	Source: string, -- "Vein" | "Chest" | "Boss"
+	SourceLabel: string,
+	BonusLabel: string,
+	SellBonus: number,
+	DigBonus: number,
+	LuckBonus: number,
+	Color: Color3,
+}
+
+Config.Artifacts = {
+	{ Id = "AncientPickhead", Name = "Ancient Pickhead", Icon = "⛏", Source = "Vein", SourceLabel = "Rare Ore Veins", BonusLabel = "+5% Dig Speed", SellBonus = 0, DigBonus = 0.05, LuckBonus = 0, Color = Color3.fromRGB(190, 200, 215) },
+	{ Id = "GildedCompass", Name = "Gilded Compass", Icon = "🧭", Source = "Chest", SourceLabel = "Treasure Chests", BonusLabel = "+6% Sell Value", SellBonus = 0.06, DigBonus = 0, LuckBonus = 0, Color = Color3.fromRGB(255, 205, 55) },
+	{ Id = "CrystalLens", Name = "Crystal Lens", Icon = "🔮", Source = "Vein", SourceLabel = "Rare Ore Veins", BonusLabel = "+8% Luck", SellBonus = 0, DigBonus = 0, LuckBonus = 0.08, Color = Color3.fromRGB(80, 230, 255) },
+	{ Id = "SunkenCrown", Name = "Sunken Crown", Icon = "👑", Source = "Chest", SourceLabel = "Treasure Chests", BonusLabel = "+8% Sell Value", SellBonus = 0.08, DigBonus = 0, LuckBonus = 0, Color = Color3.fromRGB(255, 195, 35) },
+	{ Id = "MagmaHeart", Name = "Magma Heart", Icon = "🔥", Source = "Vein", SourceLabel = "Rare Ore Veins", BonusLabel = "+7% Dig Speed", SellBonus = 0, DigBonus = 0.07, LuckBonus = 0, Color = Color3.fromRGB(255, 95, 30) },
+	{ Id = "VoidShard", Name = "Void Shard", Icon = "🌌", Source = "Chest", SourceLabel = "Treasure Chests", BonusLabel = "+10% Luck", SellBonus = 0, DigBonus = 0, LuckBonus = 0.10, Color = Color3.fromRGB(165, 75, 255) },
+	{ Id = "LeviathanScale", Name = "Leviathan Scale", Icon = "🐉", Source = "Boss", SourceLabel = "Leviathan Core Boss", BonusLabel = "+10% Sell & +5% Dig", SellBonus = 0.10, DigBonus = 0.05, LuckBonus = 0, Color = Color3.fromRGB(55, 225, 255) },
+	{ Id = "OmegaCoreRelic", Name = "Omega Core Relic", Icon = "✨", Source = "Boss", SourceLabel = "Leviathan Core Boss", BonusLabel = "+10% Sell & +12% Luck", SellBonus = 0.10, DigBonus = 0, LuckBonus = 0.12, Color = Color3.fromRGB(255, 65, 210) },
+} :: { ArtifactDef }
+
+function Config.GetArtifact(id: string): ArtifactDef?
+	for _, a in Config.Artifacts do
+		if a.Id == id then
+			return a
+		end
+	end
+	return nil
+end
+
+function Config.ComputeArtifactBonuses(ownedCsv: string): (number, number, number)
+	local sellB, digB, luckB = 0, 0, 0
+	if typeof(ownedCsv) ~= "string" or #ownedCsv == 0 then
+		return 0, 0, 0
+	end
+	local seen: { [string]: boolean } = {}
+	for tok in string.gmatch(ownedCsv, "[^,]+") do
+		if not seen[tok] then
+			seen[tok] = true
+			local def = Config.GetArtifact(tok)
+			if def then
+				sellB += def.SellBonus
+				digB += def.DigBonus
+				luckB += def.LuckBonus
+			end
+		end
+	end
+	return sellB, digB, luckB
+end
+
+Config.Rescue = {
+	DistressCooldown = 45,
+	RescueCooldown = 30,
+	PairCooldown = 90,
+	DistressWindow = 10,
+	RescuerDiamonds = 4,
+	RescuedDiamonds = 2,
+	MaxRescueDistance = 95,
+}
+
+Config.DropParty = {
+	CrateCount = 12,
+	Lifetime = 22,
+	Cooldown = 60,
+}
+
 -- Guaranteed valid, gentle, ear-friendly built-in Studio SFX (NO impact_generic.mp3!)
 Config.Sounds = {
 	Hit = "rbxasset://sounds/action_jump_land.mp3",
@@ -993,6 +1062,11 @@ Config.Remotes = {
 	FusePets = "FusePets",
 	FeverState = "FeverState",
 	ShaftFeedback = "ShaftFeedback",
+	ArtifactUnlocked = "ArtifactUnlocked",
+	SendDistress = "SendDistress",
+	RescuePlayer = "RescuePlayer",
+	DistressSync = "DistressSync",
+	DropPartyFX = "DropPartyFX",
 }
 
 ----------------------------------------------------------------------

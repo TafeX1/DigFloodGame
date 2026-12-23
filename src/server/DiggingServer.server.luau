@@ -62,6 +62,14 @@ if not shaftHitHook then
 end
 local ShaftHitHookEvent = shaftHitHook :: BindableEvent
 
+local artifactDropHook = ServerStorage:FindFirstChild("ArtifactDropHook")
+if not artifactDropHook then
+	artifactDropHook = Instance.new("BindableEvent")
+	artifactDropHook.Name = "ArtifactDropHook"
+	artifactDropHook.Parent = ServerStorage
+end
+local ArtifactDropHookEvent = artifactDropHook :: BindableEvent
+
 -- Dev / future Round Manager hook:  game.ServerStorage.ResetMine:Fire()
 local resetEvent = Instance.new("BindableEvent")
 resetEvent.Name = "ResetMine"
@@ -712,7 +720,8 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 	local feverMult = (typeof(feverEnd) == "number" and feverEnd > os.time()) and Config.Fever.OverdriveSpeedMult or 1.0
 	local petDigAttr = player:GetAttribute("PetDigBonus")
 	local traitDigAttr = player:GetAttribute("PetTraitDig")
-	local petDigMult = 1 + math.clamp((typeof(petDigAttr) == "number" and petDigAttr or 0) + (typeof(traitDigAttr) == "number" and traitDigAttr or 0), 0, Config.PetUpgrades.MaxTotalDigBonus)
+	local artDigAttr = player:GetAttribute("ArtifactDigBonus")
+	local petDigMult = 1 + math.clamp((typeof(petDigAttr) == "number" and petDigAttr or 0) + (typeof(traitDigAttr) == "number" and traitDigAttr or 0) + (typeof(artDigAttr) == "number" and artDigAttr or 0), 0, Config.PetUpgrades.MaxTotalDigBonus)
 	local totalDigSpeed = evt.DigSpeedMult * shovelSpdMult * gloveMult * tempDigMult * feverMult * petDigMult
 	local now = os.clock()
 	if now - (lastSwing[player] or 0) < math.max(0.05, DIG.ServerCooldown / totalDigSpeed) then
@@ -922,6 +931,7 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				player:SetAttribute("TempLuckBoostEnd", (typeof(cur) == "number" and math.max(nowT, cur) or nowT) + 45)
 				rewardText = "45s 2x LUCK BURST!"
 			end
+			ArtifactDropHookEvent:Fire(player, "Chest")
 			DigFeedback:FireAllClients("ChestBreak", {
 				Position = result.Position,
 				Color = Color3.fromRGB(255, 210, 55),
@@ -930,6 +940,9 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 				DiggerId = player.UserId,
 			})
 		else
+			if result.IsVein then
+				ArtifactDropHookEvent:Fire(player, "Vein")
+			end
 			DigFeedback:FireAllClients("Break", {
 				Position = result.Position,
 				Color = result.Color,
@@ -996,7 +1009,8 @@ local function hookSellZone(sellZone: BasePart)
 		local friendMult = 1 + (typeof(friendAttr) == "number" and math.clamp(friendAttr, 0, 0.5) or 0)
 		local petSellAttr = player:GetAttribute("PetSellBonus")
 		local traitSellAttr = player:GetAttribute("PetTraitSell")
-		local petSellMult = 1 + math.clamp((typeof(petSellAttr) == "number" and petSellAttr or 0) + (typeof(traitSellAttr) == "number" and traitSellAttr or 0), 0, Config.PetUpgrades.MaxTotalSellBonus)
+		local artSellAttr = player:GetAttribute("ArtifactSellBonus")
+		local petSellMult = 1 + math.clamp((typeof(petSellAttr) == "number" and petSellAttr or 0) + (typeof(traitSellAttr) == "number" and traitSellAttr or 0) + (typeof(artSellAttr) == "number" and artSellAttr or 0), 0, Config.PetUpgrades.MaxTotalSellBonus)
 		local payout = math.max(1, math.round(rawAmount * shopMult * rebMult * tempMult * gpCashMult * friendMult * petSellMult))
 
 		backpackStat.Value = 0

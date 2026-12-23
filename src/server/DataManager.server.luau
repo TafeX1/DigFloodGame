@@ -106,12 +106,14 @@ type PlayerSaveData = {
 	DailyStreak: number,
 	LastDailyClaimTime: number,
 	RedeemedCodes: { [string]: boolean },
+	UnlockedArtifacts: string,
 	Settings: {
 		SfxMuted: boolean,
 		HideOtherPets: boolean,
 		HidePopups: boolean,
 		TradeEnabled: boolean,
 		AutoSellEnabled: boolean,
+		LowVFX: boolean,
 	},
 }
 
@@ -236,12 +238,14 @@ local function gatherPlayerData(player: Player): PlayerSaveData
 		DailyStreak = math.max(0, math.floor(typeof(player:GetAttribute("DailyStreak")) == "number" and (player:GetAttribute("DailyStreak") :: number) or 0)),
 		LastDailyClaimTime = math.max(0, math.floor(typeof(player:GetAttribute("LastDailyClaimTime")) == "number" and (player:GetAttribute("LastDailyClaimTime") :: number) or 0)),
 		RedeemedCodes = decodeJsonAttr(player, "RedeemedCodesJson") or {},
+		UnlockedArtifacts = strAttr(player, "UnlockedArtifacts", ""),
 		Settings = {
 			SfxMuted = player:GetAttribute("SfxMuted") == true,
 			HideOtherPets = player:GetAttribute("HideOtherPets") == true,
 			HidePopups = player:GetAttribute("HidePopups") == true,
 			TradeEnabled = player:GetAttribute("TradeEnabled") ~= false,
 			AutoSellEnabled = player:GetAttribute("AutoSellEnabled") == true,
+			LowVFX = player:GetAttribute("LowVFX") == true,
 		},
 	}
 end
@@ -330,12 +334,14 @@ local function loadPlayer(player: Player)
 		DailyStreak = 0,
 		LastDailyClaimTime = 0,
 		RedeemedCodes = {},
+		UnlockedArtifacts = "",
 		Settings = {
 			SfxMuted = false,
 			HideOtherPets = false,
 			HidePopups = false,
 			TradeEnabled = true,
 			AutoSellEnabled = false,
+			LowVFX = false,
 		},
 	}
 
@@ -469,12 +475,16 @@ local function loadPlayer(player: Player)
 			if typeof(saved.RedeemedCodes) == "table" then
 				data.RedeemedCodes = saved.RedeemedCodes
 			end
+			if typeof(saved.UnlockedArtifacts) == "string" then
+				data.UnlockedArtifacts = saved.UnlockedArtifacts
+			end
 			if typeof(saved.Settings) == "table" then
 				data.Settings.SfxMuted = saved.Settings.SfxMuted == true
 				data.Settings.HideOtherPets = saved.Settings.HideOtherPets == true
 				data.Settings.HidePopups = saved.Settings.HidePopups == true
 				data.Settings.TradeEnabled = saved.Settings.TradeEnabled ~= false
 				data.Settings.AutoSellEnabled = saved.Settings.AutoSellEnabled == true
+				data.Settings.LowVFX = saved.Settings.LowVFX == true
 			end
 		elseif not ok then
 			warnDataStoreOnce(saved)
@@ -603,11 +613,13 @@ local function loadPlayer(player: Player)
 		return HttpService:JSONEncode(data.RedeemedCodes)
 	end)
 	player:SetAttribute("RedeemedCodesJson", okCodes and codesJson or "{}")
+	player:SetAttribute("UnlockedArtifacts", data.UnlockedArtifacts)
 	player:SetAttribute("SfxMuted", data.Settings.SfxMuted)
 	player:SetAttribute("HideOtherPets", data.Settings.HideOtherPets)
 	player:SetAttribute("HidePopups", data.Settings.HidePopups)
 	player:SetAttribute("TradeEnabled", data.Settings.TradeEnabled)
 	player:SetAttribute("AutoSellEnabled", data.Settings.AutoSellEnabled)
+	player:SetAttribute("LowVFX", data.Settings.LowVFX)
 
 	loadedPlayers[player] = true
 	player:SetAttribute("DataLoaded", true)
@@ -903,6 +915,7 @@ local ALLOWED_SETTINGS = {
 	HidePopups = true,
 	TradeEnabled = true,
 	AutoSellEnabled = true,
+	LowVFX = true,
 }
 (updateSettingRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, key: any, value: any)
 	if typeof(key) ~= "string" or not ALLOWED_SETTINGS[key] or typeof(value) ~= "boolean" then

@@ -65,6 +65,9 @@ end)
 -- Camera micro-shake (block breaks + flood warning/rising)
 ----------------------------------------------------------------------
 local function addCameraShake(amount: number)
+	if player:GetAttribute("LowVFX") == true then
+		return
+	end
 	shakeIntensity = math.min(0.65, math.max(shakeIntensity, amount))
 end
 
@@ -213,10 +216,14 @@ local function burst(position: Vector3, color: Color3, count: number, speed: num
 	emitter.Drag = 2
 	emitter.Rate = 0
 	emitter.Parent = attachment
-	emitter:Emit(count)
+	local emitCount = player:GetAttribute("LowVFX") == true and math.max(2, math.floor(count * 0.25)) or count
+	emitter:Emit(emitCount)
 end
 
 local function spawnDebris(position: Vector3, color: Color3, count: number, material: Enum.Material?)
+	if player:GetAttribute("LowVFX") == true then
+		return
+	end
 	for _ = 1, count do
 		local size = 0.55 + math.random() * 0.75
 		local chunk = Instance.new("Part")

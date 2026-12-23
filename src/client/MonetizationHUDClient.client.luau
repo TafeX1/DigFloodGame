@@ -671,6 +671,7 @@ local SETTING_ROWS = {
 	{ Key = "SfxMuted", Label = "Mute All SFX" },
 	{ Key = "HideOtherPets", Label = "Hide Other Players' Pets" },
 	{ Key = "HidePopups", Label = "Hide Floating Cash/Damage Popups" },
+	{ Key = "LowVFX", Label = "Low VFX Mode (Performance)" },
 	{ Key = "TradeEnabled", Label = "Allow Trade Requests" },
 	{ Key = "AutoSellEnabled", Label = "Auto-Sell When Full (Gamepass)" },
 }

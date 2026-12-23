@@ -209,6 +209,10 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
 		StoreFeedback:FireClient(player, true, "+250 Diamonds added!")
 	elseif prodKey == "ServerGoldRush" then
 		TriggerGoldRushEvent:Fire(player.DisplayName)
+		local dpEv = ServerStorage:FindFirstChild("DropPartyHook")
+		if dpEv and dpEv:IsA("BindableEvent") then
+			dpEv:Fire(player.DisplayName .. "'s Server Gold Rush!")
+		end
 		ServerAnnouncement:FireAllClients(
 			"🌟 SERVER GOLD RUSH!",
 			player.DisplayName .. " activated a Server-Wide 2x Gold Rush Flood!",
@@ -220,6 +224,10 @@ MarketplaceService.ProcessReceipt = function(receiptInfo)
 		local cur = ReplicatedStorage:GetAttribute("ServerLuckEnd")
 		local base = typeof(cur) == "number" and math.max(now, cur) or now
 		ReplicatedStorage:SetAttribute("ServerLuckEnd", base + 600)
+		local dpEv = ServerStorage:FindFirstChild("DropPartyHook")
+		if dpEv and dpEv:IsA("BindableEvent") then
+			dpEv:Fire(player.DisplayName .. "'s Server 2x Luck!")
+		end
 		ServerAnnouncement:FireAllClients(
 			"🍀 SERVER 2x LUCK (10 MIN)!",
 			player.DisplayName .. " activated 2x Lucky Block Rewards for everyone!",

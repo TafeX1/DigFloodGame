@@ -402,6 +402,7 @@ local function runLeviathanBoss()
 		return a.Damage > b.Damage
 	end)
 
+	local artDropHook = ServerStorage:FindFirstChild("ArtifactDropHook")
 	local topRewarded: { [Player]: number } = {}
 	for i = 1, math.min(3, #ranked) do
 		local p = ranked[i].Player
@@ -409,6 +410,9 @@ local function runLeviathanBoss()
 		addDiamonds(p, bonus)
 		grantLeviathanAura(p, EVT.BossAuraSeconds)
 		topRewarded[p] = (topRewarded[p] or 0) + bonus
+		if artDropHook and artDropHook:IsA("BindableEvent") then
+			artDropHook:Fire(p, "Boss")
+		end
 	end
 	if shieldBroken and bossLastHitter and bossLastHitter.Parent then
 		addDiamonds(bossLastHitter, EVT.BossLastHitDiamonds)

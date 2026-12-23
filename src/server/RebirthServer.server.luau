@@ -355,6 +355,10 @@ RebirthRequest.OnServerEvent:Connect(function(player: Player)
 	player:SetAttribute("RebirthTokens", nextTokens)
 
 	applyRebirthVisuals(player, char)
+	local dropPartyEv = ServerStorage:FindFirstChild("DropPartyHook")
+	if dropPartyEv and dropPartyEv:IsA("BindableEvent") then
+		dropPartyEv:Fire(player.DisplayName .. "'s Rebirth #" .. tostring(rebirths.Value) .. "!")
+	end
 	local bonusPct = math.floor(rebirths.Value * Config.Rebirth.MultiplierPerRebirth * 100)
 	local dmgPct = math.floor(rebirths.Value * Config.Rebirth.DamagePerRebirth * 100)
 	local luckPct = math.floor(rebirths.Value * Config.Rebirth.LuckPerRebirth * 100)
