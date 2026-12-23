@@ -87,8 +87,12 @@ local function getOrCreateVolume(worldId: number): FloodVolume
 end
 
 local lastWashed: { [Player]: number } = {}
+local airPocketStart: { [Player]: number } = {}
+local airPocketNotified: { [Player]: boolean } = {}
 Players.PlayerRemoving:Connect(function(player)
 	lastWashed[player] = nil
+	airPocketStart[player] = nil
+	airPocketNotified[player] = nil
 end)
 
 local function getOccupiedWorlds(): { [number]: boolean }
@@ -230,6 +234,21 @@ local function checkPlayersInFlood(topY: number, everWashed: { [Player]: boolean
 					local worldId = MineManager.GetNearestWorldId(pos)
 					local origin = Config.GetWorld(worldId).Origin
 					if math.abs(pos.X - origin.X) <= bounds.Half + 1.5 and math.abs(pos.Z - origin.Z) <= bounds.Half + 1.5 then
+						-- Air Pocket brief breathing/safety grace inside deeper pit layers!
+						if MineManager.IsInAirPocket(worldId, pos) then
+							local startT = airPocketStart[player]
+							if not startT then
+								airPocketStart[player] = now
+								startT = now
+								if not airPocketNotified[player] then
+									airPocketNotified[player] = true
+									FloodEvent:FireClient(player, "AirPocketSafe", 0)
+								end
+							end
+							if (now - startT) <= Config.AirPocket.SafeBonusSeconds then
+								continue
+							end
+						end
 						lastWashed[player] = now
 						if everWashed then
 							everWashed[player] = true
@@ -264,6 +283,8 @@ local function runFloodRise(evt: Config.SpecialEventDef)
 	local startTime = os.clock()
 	local targetTopY = bounds.SurfaceY - 0.15
 	local everWashedThisRound: { [Player]: boolean } = {}
+	table.clear(airPocketStart)
+	table.clear(airPocketNotified)
 	local lastSent = -1
 
 	while true do
@@ -288,6 +309,28 @@ local function runFloodRise(evt: Config.SpecialEventDef)
 	end
 
 	for _, player in Players:GetPlayers() do
+		-- Overcharge Altar Risk Penalty: if Overcharged & failed to sell before flood surge peaked!
+		local ocEnd = player:GetAttribute("OverchargeEnd")
+		if typeof(ocEnd) == "number" and ocEnd > os.time() then
+			local bpStat = getStat(player, "Backpack")
+			if bpStat and bpStat.Value > 0 then
+				if player:GetAttribute("DiamondFloodShield") == true then
+					player:SetAttribute("DiamondFloodShield", false)
+					FloodEvent:FireClient(player, "DiamondShieldSaved", 0)
+				else
+					local kept = math.floor(bpStat.Value * Config.Overcharge.PenaltyKeepFraction)
+					local lost = bpStat.Value - kept
+					bpStat.Value = kept
+					local itemsAttr = player:GetAttribute("BackpackItems")
+					local items = typeof(itemsAttr) == "number" and math.floor(itemsAttr) or 0
+					player:SetAttribute("BackpackItems", math.floor(items * Config.Overcharge.PenaltyKeepFraction))
+					player:SetAttribute("OverchargeEnd", 0)
+					player:SetAttribute("OverchargeMult", 1)
+					FloodEvent:FireClient(player, "OverchargePenalty", lost)
+				end
+			end
+		end
+
 		if not everWashedThisRound[player] then
 			local character = player.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")

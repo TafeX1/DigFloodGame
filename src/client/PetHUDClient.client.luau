@@ -24,6 +24,7 @@ local PetSync = remotes:WaitForChild(Config.Remotes.PetSync) :: RemoteEvent
 local OfflineEarnings = remotes:WaitForChild(Config.Remotes.OfflineEarnings) :: RemoteEvent
 local LandCollectFX = remotes:WaitForChild(Config.Remotes.LandCollectFX) :: RemoteEvent
 local UpgradePet = remotes:WaitForChild(Config.Remotes.UpgradePet) :: RemoteEvent
+local FusePets = remotes:WaitForChild(Config.Remotes.FusePets) :: RemoteEvent
 
 ----------------------------------------------------------------------
 -- Palette & UI helpers
@@ -789,15 +790,32 @@ renderInventory = function()
 			addCorner(swatch, 9)
 			addStroke(swatch, rCol, 2, 0.15)
 
+			local fTier = typeof(entry.fusionTier) == "number" and math.clamp(math.floor(entry.fusionTier), 0, 2) or 0
+			local fMult = Config.PetFusion.TierMultipliers[fTier] or 1.0
+			local fPrefix = fTier > 0 and ((Config.PetFusion.TierLabels[fTier] or "") .. " ") or ""
+			local effectiveCps = math.max(1, math.round(def.CashPerSec * fMult))
+
+			-- Count matching duplicates for Golden/Rainbow Fusion eligibility
+			local dupCount = 0
+			if fTier < 2 then
+				for _, other in currentPets do
+					local ot = typeof(other.fusionTier) == "number" and math.floor(other.fusionTier) or 0
+					if other.petId == entry.petId and ot == fTier then
+						dupCount += 1
+					end
+				end
+			end
+
 			local nameLbl = Instance.new("TextLabel")
 			nameLbl.BackgroundTransparency = 1
 			nameLbl.Position = UDim2.fromOffset(56, 7)
 			nameLbl.Size = UDim2.new(1, -225, 0, 22)
 			nameLbl.Font = Enum.Font.FredokaOne
-			nameLbl.Text = def.Name
-			nameLbl.TextSize = 17
+			nameLbl.Text = fPrefix .. def.Name
+			nameLbl.TextSize = 16
+			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nameLbl.TextColor3 = COLOR_TEXT
+			nameLbl.TextColor3 = fTier == 2 and Color3.fromRGB(255, 130, 245) or (fTier == 1 and COLOR_GOLD or COLOR_TEXT)
 			nameLbl.ZIndex = 14
 			nameLbl.Parent = row
 
@@ -806,12 +824,33 @@ renderInventory = function()
 			subLbl.Position = UDim2.fromOffset(56, 30)
 			subLbl.Size = UDim2.new(1, -225, 0, 18)
 			subLbl.Font = Enum.Font.GothamBold
-			subLbl.Text = string.format("%s  •  +$%d/s", def.Rarity, def.CashPerSec)
+			subLbl.Text = string.format("%s  •  +$%d/s%s", def.Rarity, effectiveCps, fTier > 0 and string.format(" (%.2gx)", fMult) or "")
 			subLbl.TextSize = 12
 			subLbl.TextXAlignment = Enum.TextXAlignment.Left
 			subLbl.TextColor3 = rCol
 			subLbl.ZIndex = 14
 			subLbl.Parent = row
+
+			if dupCount >= Config.PetFusion.RequiredDuplicates and fTier < 2 then
+				local fuseBtn = Instance.new("TextButton")
+				fuseBtn.AnchorPoint = Vector2.new(1, 0)
+				fuseBtn.Position = UDim2.new(1, -164, 0, 10)
+				fuseBtn.Size = UDim2.fromOffset(78, 34)
+				fuseBtn.BackgroundColor3 = fTier == 1 and Color3.fromRGB(215, 70, 235) or Color3.fromRGB(230, 175, 35)
+				fuseBtn.BorderSizePixel = 0
+				fuseBtn.Font = Enum.Font.FredokaOne
+				fuseBtn.Text = fTier == 1 and "🌈 FUSE" or "🌟 FUSE"
+				fuseBtn.TextSize = 13
+				fuseBtn.TextColor3 = Color3.new(1, 1, 1)
+				fuseBtn.ZIndex = 15
+				fuseBtn.Parent = row
+				addCorner(fuseBtn, 8)
+				local pid = entry.petId
+				local ft = fTier
+				fuseBtn.MouseButton1Click:Connect(function()
+					FusePets:FireServer(pid, ft)
+				end)
+			end
 
 			local placeBtn = Instance.new("TextButton")
 			placeBtn.AnchorPoint = Vector2.new(1, 0)

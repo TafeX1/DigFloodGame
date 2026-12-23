@@ -341,9 +341,11 @@ local function getSwingCooldown(): number
 	local gloveMult = Config.GetDigGloves(typeof(gloveLvl) == "number" and gloveLvl or 1).SpeedMult
 	local digEnd = player:GetAttribute("TempDigBoostEnd")
 	local tempDigMult = (typeof(digEnd) == "number" and digEnd > os.time()) and 2.0 or 1.0
+	local feverEnd = player:GetAttribute("FeverOverdriveEnd")
+	local feverMult = (typeof(feverEnd) == "number" and feverEnd > os.time()) and Config.Fever.OverdriveSpeedMult or 1.0
 	local petDigAttr = player:GetAttribute("PetDigBonus")
 	local petDigMult = 1 + (typeof(petDigAttr) == "number" and math.clamp(petDigAttr, 0, Config.PetUpgrades.MaxTotalDigBonus) or 0)
-	return math.max(0.06, DIG.SwingCooldown / (evt.DigSpeedMult * gloveMult * tempDigMult * petDigMult))
+	return math.max(0.06, DIG.SwingCooldown / (evt.DigSpeedMult * gloveMult * tempDigMult * feverMult * petDigMult))
 end
 
 local function tryDig(tool: Tool)
@@ -372,10 +374,11 @@ local function tryDig(tool: Tool)
 	end
 	local part = result.Instance
 	local isBossNode = part:GetAttribute("BossNode") == true
-	if not part:GetAttribute("MineBlock") and not isBossNode then
+	local isShaftTarget = part:GetAttribute("ShaftRock") == true or part:GetAttribute("ShaftCrystal") == true
+	if not part:GetAttribute("MineBlock") and not isBossNode and not isShaftTarget then
 		return
 	end
-	local maxReach = isBossNode and (DIG.ClientReach + 12) or DIG.ClientReach
+	local maxReach = (isBossNode or isShaftTarget) and (DIG.ClientReach + 12) or DIG.ClientReach
 	if (root.Position - part.Position).Magnitude > maxReach then
 		popup(result.Position, "Too far!", Color3.fromRGB(255, 220, 120), 0.7)
 		return

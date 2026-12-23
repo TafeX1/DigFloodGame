@@ -120,6 +120,8 @@ local worldStates: { [number]: WorldState } = {}
 local blockData: { [BasePart]: BlockData } = {}
 
 local allShopPads: { ShopPadEntry } = {}
+local overchargePads: { { Pad: BasePart, WorldId: number } } = {}
+local airPockets: { [number]: { Vector3 } } = {}
 local worldGates: { BasePart } = {}
 local eggZones: { [string]: BasePart } = {}
 local landPlots: { LandPlotInfo } = {}
@@ -319,6 +321,58 @@ local function buildDirectionalSign(text: string, accent: Color3, pos: Vector3, 
 	makePartCF("SignPost", Vector3.new(0.8, 7.2, 0.8), CFrame.new(pos + Vector3.new(0, 3.6, 0)), Color3.fromRGB(48, 54, 68), Enum.Material.Metal, parent)
 	local cap = makePartCF("SignCap", Vector3.new(1.2, 0.8, 1.2), CFrame.new(pos + Vector3.new(0, 7.5, 0)), accent, Enum.Material.Neon, parent)
 	addStudSign(cap, text, accent:Lerp(Color3.new(1, 1, 1), 0.35), 2.4, 14, 2.6)
+end
+
+local function buildOverchargeAltar(origin: Vector3, worldId: number, accent: Color3, parent: Instance): BasePart
+	local folder = Instance.new("Folder")
+	folder.Name = "OverchargeAltar"
+	folder.Parent = parent
+
+	local pos = origin + Vector3.new(32, SURFACE, -74)
+	makePartCF("AltarBase", Vector3.new(13, 1.0, 13), CFrame.new(pos + Vector3.new(0, 0.5, 0)), Color3.fromRGB(28, 22, 40), Enum.Material.Basalt, folder)
+	makePartCF("AltarStep", Vector3.new(9.5, 0.9, 9.5), CFrame.new(pos + Vector3.new(0, 1.45, 0)), Color3.fromRGB(48, 28, 72), Enum.Material.Metal, folder)
+	local pad = makePartCF("OverchargePad", Vector3.new(8.2, 0.5, 8.2), CFrame.new(pos + Vector3.new(0, 2.1, 0)), Color3.fromRGB(255, 85, 220), Enum.Material.Neon, folder)
+	pad.CanTouch = true
+	pad:SetAttribute("WorldId", worldId)
+
+	local rune = makePartCF("AltarRune", Vector3.new(2.8, 4.2, 2.8), CFrame.new(pos + Vector3.new(0, 6.4, 0)) * CFrame.Angles(math.rad(25), math.rad(45), 0), accent:Lerp(Color3.fromRGB(255, 85, 220), 0.6), Enum.Material.Neon, folder)
+	rune.CanCollide = false
+	addStudSign(rune, "⚡ OVERCHARGE ALTAR\n2x / 3x RISK!", Color3.fromRGB(255, 145, 240), 3.8, 14, 3.2)
+	return pad
+end
+
+local function buildCollapsedShaft(origin: Vector3, def: Config.WorldDef, parent: Instance)
+	local folder = Instance.new("Folder")
+	folder.Name = "CollapsedMineShaft"
+	folder.Parent = parent
+
+	local base = origin + Vector3.new(-62, SURFACE, 56)
+	local cf = CFrame.lookAt(base, origin + Vector3.new(0, SURFACE, 56))
+	local timber = Color3.fromRGB(108, 72, 42)
+	-- Timbered side-alcove tunnel shell
+	makePartCF("ShaftFloor", Vector3.new(14, 0.6, 16), cf * CFrame.new(0, 0.3, 0), def.WallColor, Enum.Material.Slate, folder)
+	makePartCF("ShaftBack", Vector3.new(14, 11, 1.5), cf * CFrame.new(0, 5.5, 7.5), def.WallColor, Enum.Material.Rock, folder)
+	makePartCF("ShaftWallL", Vector3.new(1.5, 11, 16), cf * CFrame.new(-6.5, 5.5, 0), def.WallColor, Enum.Material.Rock, folder)
+	makePartCF("ShaftWallR", Vector3.new(1.5, 11, 16), cf * CFrame.new(6.5, 5.5, 0), def.WallColor, Enum.Material.Rock, folder)
+	makePartCF("ShaftRoof", Vector3.new(15, 1.5, 16.5), cf * CFrame.new(0, 11.2, 0), timber, Enum.Material.WoodPlanks, folder)
+	makePartCF("BeamL", Vector3.new(1.4, 10.5, 1.4), cf * CFrame.new(-5.5, 5.2, -7.2), timber, Enum.Material.WoodPlanks, folder)
+	makePartCF("BeamR", Vector3.new(1.4, 10.5, 1.4), cf * CFrame.new(5.5, 5.2, -7.2), timber, Enum.Material.WoodPlanks, folder)
+	local arch = makePartCF("BeamTop", Vector3.new(13, 1.4, 1.6), cf * CFrame.new(0, 10.6, -7.2), timber, Enum.Material.WoodPlanks, folder)
+	addStudSign(arch, "⛏ COLLAPSED SHAFT\nDIG TO UNLOCK!", Color3.fromRGB(255, 215, 85), 3.0, 14, 3.0)
+
+	-- Breakable Rubble Barrier blocking the entrance
+	local rockHP = math.max(12, math.round(Config.MineShaft.RockHPBase * def.HPMult))
+	local rubble = makePartCF("ShaftRock", Vector3.new(10.5, 9.2, 3.2), cf * CFrame.new(0, 4.8, -5.0), def.WallColor:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.Rock, folder)
+	rubble:SetAttribute("ShaftRock", true)
+	rubble:SetAttribute("WorldId", def.Id)
+	rubble:SetAttribute("MaxHP", rockHP)
+	rubble:SetAttribute("HP", rockHP)
+
+	-- Glowing Secret Crystal Vein hidden inside the alcove
+	local crystal = makePartCF("ShaftCrystal", Vector3.new(4.2, 6.2, 4.2), cf * CFrame.new(0, 3.6, 3.2) * CFrame.Angles(0, math.rad(30), math.rad(8)), Color3.fromRGB(85, 240, 255), Enum.Material.Neon, folder)
+	crystal:SetAttribute("ShaftCrystal", true)
+	crystal:SetAttribute("WorldId", def.Id)
+	addStudSign(crystal, "💎 SECRET CRYSTAL VEIN\n(DIG FOR 💎!)", Color3.fromRGB(130, 245, 255), 4.6, 11, 2.8)
 end
 
 local function buildFloodWatchtower(origin: Vector3, accent: Color3, parent: Instance)
@@ -677,6 +731,13 @@ local function buildWorld(def: Config.WorldDef): WorldState
 	-- SellZone on Forward Branch (right beside Pit approach!)
 	local sellZone = buildSellZone(origin + Vector3.new(-32, SURFACE, -74), zone)
 
+	-- Overcharge Altar (Risk vs Reward) opposite SellZone beside Pit rim
+	local ocPad = buildOverchargeAltar(origin, def.Id, def.AccentColor, zone)
+	table.insert(overchargePads, { Pad = ocPad, WorldId = def.Id })
+
+	-- Collapsed Mine Shaft Side-Alcove (breakable entrance + Secret Crystal Vein)
+	buildCollapsedShaft(origin, def, zone)
+
 	-- WORLDS (10) Selector Portal Gate on Southwest Spur
 	local gate = buildWorldSelectorGate(def.AccentColor, origin + Vector3.new(-106, SURFACE, -14), origin + Vector3.new(0, SURFACE, -14), zone)
 	table.insert(worldGates, gate)
@@ -952,6 +1013,54 @@ local function revealNeighbors(worldId: number, x: number, row: number, z: numbe
 	end
 end
 
+local function spawnAirPockets(worldId: number)
+	local ws = worldStates[worldId]
+	if not ws then
+		return
+	end
+	local pockets: { Vector3 } = {}
+	for _, row in { 12, 24 } do
+		local gx = math.random(4, GRID - 3)
+		local gz = math.random(4, GRID - 3)
+		local center = cellCenter(ws.Def.Origin, gx, row, gz)
+		table.insert(pockets, center)
+
+		local bubble = Instance.new("Part")
+		bubble.Name = "AirPocketBubble"
+		bubble.Anchored = true
+		bubble.CanCollide = false
+		bubble.CanQuery = false
+		bubble.CanTouch = false
+		bubble.Shape = Enum.PartType.Ball
+		bubble.Size = Vector3.one * (Config.AirPocket.Radius * 1.65)
+		bubble.Position = center
+		bubble.Color = Color3.fromRGB(110, 245, 255)
+		bubble.Material = Enum.Material.ForceField
+		bubble.Transparency = 0.45
+		bubble.Parent = ws.BlocksFolder
+
+		addStudSign(bubble, "🫧 AIR POCKET\n(SAFE BREATH + VEINS)", Color3.fromRGB(145, 245, 255), 7.5, 11, 2.6)
+
+		-- Spawn 2 glowing bonus Rare Veins right beside the Air Pocket!
+		for _, dx in { -1, 1 } do
+			local vx = math.clamp(gx + dx, 1, GRID)
+			spawnBlock(worldId, vx, row, gz)
+			local vKey = cellKey(vx, row, gz)
+			local vPart = ws.BlockParts[vKey]
+			local vData = vPart and blockData[vPart]
+			if vPart and vData then
+				vData.IsVein = true
+				vData.BaseColor = vData.Layer.Color:Lerp(Color3.fromRGB(255, 225, 85), 0.6)
+				vPart.Name = "RareVein"
+				vPart.Color = vData.BaseColor
+				vPart.Material = Enum.Material.Neon
+				vPart:SetAttribute("RareVein", true)
+			end
+		end
+	end
+	airPockets[worldId] = pockets
+end
+
 local function spawnTopRow(worldId: number)
 	local ws = worldStates[worldId]
 	if not ws then
@@ -963,6 +1072,7 @@ local function spawnTopRow(worldId: number)
 			spawnBlock(worldId, x, 1, z)
 		end
 	end
+	spawnAirPockets(worldId)
 end
 
 ----------------------------------------------------------------------
@@ -1278,6 +1388,24 @@ end
 
 function MineManager.GetAllShopPads(): { ShopPadEntry }
 	return allShopPads
+end
+
+function MineManager.GetOverchargePads(): { { Pad: BasePart, WorldId: number } }
+	return overchargePads
+end
+
+function MineManager.IsInAirPocket(worldId: number, pos: Vector3): boolean
+	local list = airPockets[worldId]
+	if not list then
+		return false
+	end
+	local r = Config.AirPocket.Radius
+	for _, center in list do
+		if (pos - center).Magnitude <= r then
+			return true
+		end
+	end
+	return false
 end
 
 function MineManager.GetWorldGates(): { BasePart }

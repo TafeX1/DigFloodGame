@@ -2898,7 +2898,14 @@ do
 end
 
 FloodEvent.OnClientEvent:Connect(function(kind: string, amount: number?)
-	if kind == "DiamondShieldSaved" then
+	if kind == "AirPocketSafe" then
+		play2D(Config.Sounds.CrystalChime, 0.55, 1.4)
+		showEventBanner("🫧 AIR POCKET SAFE!", "Brief breathing time inside the pit — grab the bonus veins & escape!", COLOR_CYAN, 2.8)
+	elseif kind == "OverchargePenalty" then
+		play2D(Config.Sounds.FloodSplash, 0.9, 0.85)
+		local lost = typeof(amount) == "number" and amount or 0
+		showEventBanner("⚡ OVERCHARGE BACKFIRE!", "Failed to sell before Flood peaked — lost " .. formatCash(lost) .. " unbanked ore!", COLOR_RED, 3.6)
+	elseif kind == "DiamondShieldSaved" then
 		play2D(Config.Sounds.CashSound, 0.9, 1.45)
 		showEventBanner("💎 DIAMOND SHIELD SAVED 100%!", "Your Diamond Shield protected ALL your carried ore!", COLOR_CYAN, 3.4)
 	elseif kind == "ShieldSaved" then

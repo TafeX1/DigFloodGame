@@ -36,6 +36,7 @@ end
 
 local PetAction = getRemote(Config.Remotes.PetAction)
 local UpgradePet = getRemote(Config.Remotes.UpgradePet)
+local FusePets = getRemote(Config.Remotes.FusePets)
 local PetSync = getRemote(Config.Remotes.PetSync)
 local OfflineEarnings = getRemote(Config.Remotes.OfflineEarnings)
 local LandCollectFX = getRemote(Config.Remotes.LandCollectFX)
@@ -57,6 +58,7 @@ type OwnedPet = {
 	sellLvl: number,
 	speedLvl: number,
 	digLvl: number,
+	fusionTier: number?,
 }
 
 type BobbingPet = {
@@ -131,9 +133,11 @@ local function recalcPetBuffs(state: PlayerLandState)
 		local entry = findOwnedPet(state, uid)
 		if entry then
 			local def = Config.GetPet(entry.petId)
-			local baseSell = def and def.BaseSellBonus or 0
-			local baseSpd = def and def.BaseSpeedBonus or 0
-			local baseDig = def and def.BaseDigBonus or 0
+			local fTier = typeof(entry.fusionTier) == "number" and math.clamp(math.floor(entry.fusionTier), 0, 2) or 0
+			local fMult = Config.PetFusion.TierMultipliers[fTier] or 1.0
+			local baseSell = (def and def.BaseSellBonus or 0) * fMult
+			local baseSpd = (def and def.BaseSpeedBonus or 0) * (1 + (fMult - 1) * 0.5)
+			local baseDig = (def and def.BaseDigBonus or 0) * fMult
 			sellBonus += baseSell + (entry.sellLvl or 0) * upg.SellBonusPerLevel
 			speedBonus += baseSpd + (entry.speedLvl or 0) * upg.SpeedBonusPerLevel
 			digBonus += baseDig + (entry.digLvl or 0) * upg.DigBonusPerLevel
@@ -181,8 +185,10 @@ local function calcTotalIncomePerSec(state: PlayerLandState): number
 	for _, uid in state.PlacedUIDs do
 		local entry = findOwnedPet(state, uid)
 		local def = entry and Config.GetPet(entry.petId)
-		if def then
-			sum += def.CashPerSec
+		if entry and def then
+			local fTier = typeof(entry.fusionTier) == "number" and math.clamp(math.floor(entry.fusionTier), 0, 2) or 0
+			local fMult = Config.PetFusion.TierMultipliers[fTier] or 1.0
+			sum += math.max(1, math.round(def.CashPerSec * fMult))
 		end
 	end
 	return sum
@@ -678,6 +684,85 @@ UpgradePet.OnServerEvent:Connect(function(player: Player, uid: any, statType: an
 			)
 		end
 	end
+end)
+
+----------------------------------------------------------------------
+-- Server-Validated Pet Fusion (3 Duplicates -> Golden / Rainbow)
+----------------------------------------------------------------------
+FusePets.OnServerEvent:Connect(function(player: Player, targetPetId: any, targetFusionTier: any)
+	local now = os.clock()
+	if now - (lastPetRemote[player] or 0) < 0.3 then
+		return
+	end
+	lastPetRemote[player] = now
+
+	local state = playerStates[player]
+	if not state or typeof(targetPetId) ~= "string" then
+		return
+	end
+	local curTier = typeof(targetFusionTier) == "number" and math.clamp(math.floor(targetFusionTier), 0, 2) or 0
+	if curTier >= 2 then
+		syncClient(state, "Pet is already Rainbow (Max Fusion Tier)!")
+		return
+	end
+	local def = Config.GetPet(targetPetId)
+	if not def then
+		return
+	end
+
+	-- Find 3 matching duplicates with the same petId & fusionTier
+	local matches: { OwnedPet } = {}
+	for _, pet in state.OwnedPets do
+		local pt = typeof(pet.fusionTier) == "number" and math.floor(pet.fusionTier) or 0
+		if pet.petId == targetPetId and pt == curTier then
+			table.insert(matches, pet)
+			if #matches >= Config.PetFusion.RequiredDuplicates then
+				break
+			end
+		end
+	end
+
+	if #matches < Config.PetFusion.RequiredDuplicates then
+		syncClient(state, string.format("Need %d identical %s pets to fuse!", Config.PetFusion.RequiredDuplicates, def.Name))
+		return
+	end
+
+	-- Preserve highest Diamond upgrade levels among the 3 fused pets
+	local bestSell, bestSpd, bestDig = 0, 0, 0
+	local removeUIDs: { [string]: boolean } = {}
+	for _, m in matches do
+		removeUIDs[m.uid] = true
+		bestSell = math.max(bestSell, m.sellLvl or 0)
+		bestSpd = math.max(bestSpd, m.speedLvl or 0)
+		bestDig = math.max(bestDig, m.digLvl or 0)
+	end
+
+	for i = #state.OwnedPets, 1, -1 do
+		if removeUIDs[state.OwnedPets[i].uid] then
+			table.remove(state.OwnedPets, i)
+		end
+	end
+	for i = #state.PlacedUIDs, 1, -1 do
+		if removeUIDs[state.PlacedUIDs[i]] then
+			table.remove(state.PlacedUIDs, i)
+		end
+	end
+
+	local nextTier = curTier + 1
+	local fused: OwnedPet = {
+		uid = HttpService:GenerateGUID(false),
+		petId = targetPetId,
+		sellLvl = bestSell,
+		speedLvl = bestSpd,
+		digLvl = bestDig,
+		fusionTier = nextTier,
+	}
+	table.insert(state.OwnedPets, fused)
+	savePetAttributes(player, state)
+	rebuildPlotPets(state)
+
+	local tierLabel = Config.PetFusion.TierLabels[nextTier] or "Fused"
+	syncClient(state, string.format("✨ Fused 3x %s into %s %s!", def.Name, tierLabel, def.Name))
 end)
 
 ----------------------------------------------------------------------

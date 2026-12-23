@@ -873,6 +873,38 @@ Config.WorldEvents = {
 	FloodRaceRewards = { 15, 10, 6 },
 }
 
+Config.Overcharge = {
+	Cash2xBaseCost = 350,
+	Diamond3xCost = 14,
+	Duration = 90,
+	PenaltyKeepFraction = 0.25, -- Failing to sell before Flood Surge peaks loses 75% carried ore unless Diamond Shield active
+}
+
+Config.AirPocket = {
+	SafeBonusSeconds = 4.5,
+	Radius = 11.5,
+}
+
+Config.MineShaft = {
+	CooldownSeconds = 300,
+	RockHPBase = 16,
+	DiamondMin = 10,
+	DiamondMax = 18,
+}
+
+Config.PetFusion = {
+	RequiredDuplicates = 3,
+	TierMultipliers = { [0] = 1.0, [1] = 1.75, [2] = 3.0 } :: { [number]: number },
+	TierLabels = { [0] = "Normal", [1] = "🌟 Golden", [2] = "🌈 Rainbow" } :: { [number]: string },
+}
+
+Config.Fever = {
+	MaxCharge = 25,
+	OverdriveDuration = 12,
+	OverdriveSpeedMult = 1.45,
+	DecaySeconds = 4.5,
+}
+
 -- Guaranteed valid, gentle, ear-friendly built-in Studio SFX (NO impact_generic.mp3!)
 Config.Sounds = {
 	Hit = "rbxasset://sounds/action_jump_land.mp3",
@@ -955,6 +987,12 @@ Config.Remotes = {
 	BossHit = "BossHit",
 	FaultLineFX = "FaultLineFX",
 	FloodRaceState = "FloodRaceState",
+	OverchargePrompt = "OverchargePrompt",
+	ActivateOvercharge = "ActivateOvercharge",
+	OverchargeFeedback = "OverchargeFeedback",
+	FusePets = "FusePets",
+	FeverState = "FeverState",
+	ShaftFeedback = "ShaftFeedback",
 }
 
 ----------------------------------------------------------------------

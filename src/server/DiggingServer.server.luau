@@ -54,6 +54,14 @@ if not bossHitHook then
 end
 local BossHitHookEvent = bossHitHook :: BindableEvent
 
+local shaftHitHook = ServerStorage:FindFirstChild("ShaftHitHook")
+if not shaftHitHook then
+	shaftHitHook = Instance.new("BindableEvent")
+	shaftHitHook.Name = "ShaftHitHook"
+	shaftHitHook.Parent = ServerStorage
+end
+local ShaftHitHookEvent = shaftHitHook :: BindableEvent
+
 -- Dev / future Round Manager hook:  game.ServerStorage.ResetMine:Fire()
 local resetEvent = Instance.new("BindableEvent")
 resetEvent.Name = "ResetMine"
@@ -684,25 +692,28 @@ end)
 -- Digging
 ----------------------------------------------------------------------
 DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
-	-- validate payload (supports both normal MineBlocks and Leviathan Core BossNodes!)
+	-- validate payload (supports MineBlocks, Leviathan Core BossNodes, and Collapsed Mine Shaft targets!)
 	if typeof(block) ~= "Instance" or not block:IsA("BasePart") then
 		return
 	end
 	local isBossNode = block:GetAttribute("BossNode") == true
-	if not isBossNode and not MineManager.IsBlock(block) then
+	local isShaftTarget = block:GetAttribute("ShaftRock") == true or block:GetAttribute("ShaftCrystal") == true
+	if not isBossNode and not isShaftTarget and not MineManager.IsBlock(block) then
 		return
 	end
 
-	-- rate limit (accounts for Mega Dig Frenzy x Shovel Speed x Dig Gloves x 2x Dig Speed Boost x Pet Dig Bonus)
+	-- rate limit (accounts for Mega Dig Frenzy x Shovel Speed x Dig Gloves x 2x Dig Boost x Fever Overdrive x Pet Dig Bonus)
 	local evt = getActiveEvent()
 	local shovelPre = Config.GetShovel(getShovelLevel(player))
 	local shovelSpdMult = shovelPre.SpeedMult or 1.0
 	local gloveMult = Config.GetDigGloves(getDigGlovesLevel(player)).SpeedMult
 	local tempDigMult = hasTempDigBoost(player) and 2.0 or 1.0
+	local feverEnd = player:GetAttribute("FeverOverdriveEnd")
+	local feverMult = (typeof(feverEnd) == "number" and feverEnd > os.time()) and Config.Fever.OverdriveSpeedMult or 1.0
 	local petDigAttr = player:GetAttribute("PetDigBonus")
 	local traitDigAttr = player:GetAttribute("PetTraitDig")
 	local petDigMult = 1 + math.clamp((typeof(petDigAttr) == "number" and petDigAttr or 0) + (typeof(traitDigAttr) == "number" and traitDigAttr or 0), 0, Config.PetUpgrades.MaxTotalDigBonus)
-	local totalDigSpeed = evt.DigSpeedMult * shovelSpdMult * gloveMult * tempDigMult * petDigMult
+	local totalDigSpeed = evt.DigSpeedMult * shovelSpdMult * gloveMult * tempDigMult * feverMult * petDigMult
 	local now = os.clock()
 	if now - (lastSwing[player] or 0) < math.max(0.05, DIG.ServerCooldown / totalDigSpeed) then
 		return
@@ -728,13 +739,17 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		return
 	end
 
-	-- Route Leviathan Core Boss Node hits directly to WorldEventsServer
-	if isBossNode then
+	-- Route Leviathan Core Boss Node & Collapsed Shaft hits cleanly
+	if isBossNode or isShaftTarget then
 		local shovel = Config.GetShovel(getShovelLevel(player))
 		local rebStat = getStat(player, "Rebirths")
 		local rebDmgMult = 1 + (rebStat and rebStat.Value or 0) * Config.Rebirth.DamagePerRebirth
 		local dmg = math.max(1, math.round(shovel.Damage * rebDmgMult))
-		BossHitHookEvent:Fire(player, block, dmg)
+		if isBossNode then
+			BossHitHookEvent:Fire(player, block, dmg)
+		else
+			ShaftHitHookEvent:Fire(player, block, dmg)
+		end
 		return
 	end
 
@@ -809,7 +824,10 @@ DigRequest.OnServerEvent:Connect(function(player: Player, block: any)
 		local isFloodFever = (floodPhase == "Warning" or floodPhase == "Flood")
 		local riskMult = isFloodFever and 2.0 or 1.0
 		local veinMult = result.IsVein and 3.0 or 1.0
-		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult * veinMult))
+		local ocEnd = player:GetAttribute("OverchargeEnd")
+		local ocAttr = player:GetAttribute("OverchargeMult")
+		local overchargeMult = (typeof(ocEnd) == "number" and ocEnd > os.time() and typeof(ocAttr) == "number") and ocAttr or 1.0
+		local blockVal = math.max(1, math.round(result.Value * worldDef.ValueMult * evt.ValueMult * riskMult * veinMult * overchargeMult))
 		GameHooksEvent:Fire(player, "BlockValue", blockVal)
 
 		local backpackStat = getStat(player, "Backpack")
